@@ -45,9 +45,9 @@ Install all the dependencies to run the project.
 flutter pub get
 ```
 
-### 3. Update the api_call.dart file
+### 3. Update the api_service.dart file
 
-Update the `lib/api_call.dart` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Update `token` in the `lib/api_service.dart` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
 
 ```dart
 String token = "<Generated-from-dashboard>";
@@ -67,8 +67,8 @@ flutter run
 
 - `Room` - A Room represents Real time audio and video communication.
 - `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
-- `Participant` - Participant represents someone who is attending the room's session, `local participant` represents self (You), for this self, other participants are `remote participants`.
-- `RTCStream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
+- `Participant` - Participant represents someone who is attending the room's session, `VideoSDK.me` represents self (You), for this self, other participants are `remote participants`.
+- `MediaState` - The state of a participant's camera or mic, such as `live` or `off`. `VideoView` shows a participant's camera.
 
 <br/>
 
@@ -160,29 +160,26 @@ Token is used to create and validate a room using API and also initialise a room
 
 <br/>
 
-## [Initialize a Room](https://docs.videosdk.live/flutter/api/sdk-reference/videosdk-class/methods#createroom)
+## [Join a Room](https://docs.videosdk.live/flutter/api/sdk-reference/videosdk-class/methods#createroom)
 
-- You can initialize the room using `createRoom()` method. `createRoom()` will generate a new `Room` object.
-
-```dart
-Room room = VideoSDK.createRoom(
-  roomId: "abcd-efgh-ijkl",
-  token: "YOUR TOKEN",
-  participantName: "GUEST",
-  micEnabled: true,
-  camEnabled: true,
-  defaultCamera: FacingMode.FRONT,
-);
-```
-
-- On Android, the SDK does not ask for camera and microphone permission. Ask before you join. `join()` throws a `VideoSDKError` if the room cannot be joined.
+- You are `VideoSDK.me`. Turn on your camera and mic, set your name, then `join()` returns the `Room`. `autoSubscribe` receives everyone's audio and video.
+- On Android, the SDK does not ask for camera and microphone permission. Ask before you turn them on. `join()` throws a `VideoSDKException` if the room cannot be joined.
 
 ```dart
 await VideoSDK.requestPermissions();
+
+final me = VideoSDK.me;
+await me.setCamera(true);
+await me.setMic(true);
+await me.setName("Guest");
 try {
-  await room.join();
-} on VideoSDKError catch (error) {
-  log("Could not join the room: ${error.code} ${error.name}");
+  Room room = await me.join(
+    "abcd-efgh-ijkl",
+    "YOUR TOKEN",
+    options: const RoomOptions(autoSubscribe: true),
+  );
+} on VideoSDKException catch (error) {
+  // Show error.code
 }
 ```
 
@@ -192,10 +189,10 @@ try {
 
 ```dart
 // unmute mic
-await room.unmuteMic();
+await VideoSDK.me.setMic(true);
 
 // mute mic
-await room.muteMic();
+await VideoSDK.me.setMic(false);
 ```
 
 <br/>
@@ -204,10 +201,10 @@ await room.muteMic();
 
 ```dart
 // enable webcam
-await room.enableCam();
+await VideoSDK.me.setCamera(true);
 
 // disable webcam
-await room.disableCam();
+await VideoSDK.me.setCamera(false);
 ```
 
 <br/>
@@ -217,12 +214,13 @@ await room.disableCam();
 ```dart
 // Only one participant will leave/exit the room; the rest of the participants will remain.
 await room.leave();
+// Leaving also turns off your camera, mic and everything else the call opened.
 
 // The room will come to an end for each and every participant. So, use this function in accordance with your requirements.
 await room.end();
 ```
 
-These actions return a `Future` that throws a `VideoSDKError` when the action fails, so await them inside `try` / `catch`.
+These actions return a `Future` that throws a `VideoSDKException` when the action fails, so await them inside `try` / `catch`.
 
 <br/>
 
@@ -231,42 +229,42 @@ These actions return a `Future` that throws a `VideoSDKError` when the action fa
 By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins.
 
 ```dart
-room.on(Events.roomJoined, () {
+VideoSDK.me.on<RoomJoinedEvent>((event) {
   // This event will be emitted when a localParticipant(you) successfully joined the room.
 });
 
-room.on(Events.roomLeft, () {
-  // This event will be emitted when a localParticipant(you) left the room.
+VideoSDK.me.on<RoomLeftEvent>((event) {
+  // This event will be emitted when a localParticipant(you) left the room, or a host removed you.
 });
 
-room.on(Events.participantJoined, (Participant participant) {
-  // This event will be emitted when a new participant joined the room.
+room.on<ParticipantJoinedEvent>((event) {
+  // This event will be emitted when a new participant joined the room: event.participant.
 });
 
-room.on(Events.participantLeft, (Participant participant, LeaveReason reason) {
-  // This event will be emitted when a joined participant left the room.
+room.on<ParticipantLeftEvent>((event) {
+  // This event will be emitted when a joined participant left the room: event.participant, event.reason.
 });
 
-room.on(Events.error, (VideoSDKError error) {
-  // This event will be emitted when the room reports an error.
+room.on<RoomErrorEvent>((event) {
+  // This event will be emitted when the room reports an error: event.error.code.
 });
 ```
+
+A listener added after the join also gets everyone already in the room. Listeners on `VideoSDK.me` outlive the room, so remove them with the `EventListener` that `on` returns.
 
 <br/>
 
-## [Listen for Stream Events](https://docs.videosdk.live/flutter/api/sdk-reference/participant-class/events)
+## [Listen for Media Events](https://docs.videosdk.live/flutter/api/sdk-reference/participant-class/events)
 
-The room delivers stream events for every participant. `stream.participantId` says whose stream it is.
+Each participant, you included, delivers its own media events.
 
 ```dart
-room.on(Events.streamEnabled, (RTCStream stream) {
-  // This event will be triggered whenever a participant's video, audio or screen share stream is enabled.
-});
-
-room.on(Events.streamDisabled, (RTCStream stream) {
-  // This event will be triggered whenever a participant's video, audio or screen share stream is disabled.
+participant.on<MediaChangedEvent>((event) {
+  // This event will be triggered whenever a participant's camera, mic or screen share changes: event.source, event.state.
 });
 ```
+
+Show a participant's camera with `VideoView(participant: participant)`.
 
 If you want to learn more about the SDK, read the Complete Documentation of [Flutter VideoSDK](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/concept-and-architecture)
 

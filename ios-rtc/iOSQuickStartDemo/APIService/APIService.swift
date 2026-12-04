@@ -12,7 +12,8 @@ let TOKEN_STRING: String = "<Token Generated From Videosdk Dashboard>"
 
 class APIService {
 
-    class func createMeeting(token: String, completion: @escaping (Result<String, Error>) -> Void) {
+    // Step 1: Create a room
+    class func createRoom(token: String, completion: @escaping (Result<String, Error>) -> Void) {
         let url = URL(string: "https://api.videosdk.live/v2/rooms")!
         
         var request = URLRequest(url: url)
@@ -27,13 +28,19 @@ class APIService {
                         let dataArray = try JSONDecoder().decode(RoomsStruct.self,from: data)
                         completion(.success(dataArray.roomID ?? ""))
                     } catch {
-                        print("Error while creating a meeting: \(error)")
+                        print("Error while creating a room: \(error)")
                         completion(.failure(error))
                     }
                 }
             }
         }).resume()
     }
+}
+
+/// What the room screen needs to join.
+struct RoomData {
+    let token: String
+    let roomId: String
 }
 
 struct RoomsStruct: Codable {

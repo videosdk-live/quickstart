@@ -4,20 +4,20 @@
 
   <body>
     <div id="join-screen">
-      <!-- Create new Meeting Button -->
-      <button id="createMeetingBtn">New Meeting</button>
+      <!-- Create new Room Button -->
+      <button id="createRoomBtn">New Room</button>
       OR
-      <!-- Join existing Meeting -->
-      <input type="text" id="meetingIdTxt" placeholder="Enter Meeting id" />
-      <button id="joinBtn">Join Meeting</button>
+      <!-- Join existing Room -->
+      <input type="text" id="roomIdTxt" placeholder="Enter Room id" />
+      <button id="joinBtn">Join Room</button>
     </div>
 
-    <!-- for Managing meeting status -->
+    <!-- for Managing room status -->
     <div id="textDiv"></div>
 
     <div id="grid-screen" style="display: none">
-      <!-- To Display MeetingId -->
-      <h3 id="meetingIdHeading"></h3>
+      <!-- To Display RoomId -->
+      <h3 id="roomIdHeading"></h3>
 
       <!-- Controllers -->
       <button id="leaveBtn">Leave</button>
@@ -27,8 +27,6 @@
       <!-- render Video -->
       <div class="row" id="videoContainer"></div>
     </div>
-    <script src="https://sdk.videosdk.live/js-sdk/1.1.1/videosdk.js"></script>
-    <script src="config.js"></script>
-    <script src="index.js"></script>
+    <script type="module" src="/index.ts"></script>
   </body>
 </html>

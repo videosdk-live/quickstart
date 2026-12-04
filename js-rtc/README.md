@@ -15,6 +15,7 @@ At Video SDK, we’re building tools to help companies create world-class collab
 ### Prerequisites
 
 - Valid [Video SDK Account](https://app.videosdk.live/signup)
+- Node.js 20.19+ or 22.12+
 
 ## Run the Sample App
 
@@ -25,19 +26,19 @@ At Video SDK, we’re building tools to help companies create world-class collab
    cd quickstart/js-rtc
    ```
 
-2. Create a new file config.js and Copy the config.example.js file's data to config.js file
+2. Create a new file config.ts and Copy the config.example.ts file's data to config.ts file
 
-3. Update the TOKEN in `config.js` file.Token would be generated from dashboard `https://app.videosdk.live/dashboard`
+3. Update the TOKEN in `config.ts` file.Token would be generated from dashboard `https://app.videosdk.live/dashboard`
 
-   ```
-   TOKEN="Your Token Here"
+   ```ts
+   export const TOKEN: string = "Your Token Here";
    ```
 
 4. Run the app
 
    ```sh
-   npm install -g live-server
-   live-server --port=8000
+   npm install
+   npm run dev
    ```
 
 <br/>

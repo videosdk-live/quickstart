@@ -31,9 +31,9 @@ git clone https://github.com/videosdk-live/quickstart.git
 cd quickstart/react
 ```
 
-### Step 2: Update the `API.js` file.
+### Step 2: Update the `APIService.js` file.
 
-Update the `API.js` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Update the `APIService.js` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
 
 ### Step 3: Install the dependecies
 
@@ -55,19 +55,16 @@ npm run dev
 
 ## Key Concepts
 
-- `Meeting` - A Meeting represents Real time audio and video communication.
-
-  **`Note : Don't confuse with Room and Meeting keyword, both are same thing 😃`**
-
-- `Sessions` - A particular duration you spend in a given meeting is a referred as session, you can have multiple session of a particular meetingId.
-- `Participant` - Participant represents someone who is attending the meeting's session, `local partcipant` represents self (You), for this self, other participants are `remote participants`.
-- `Stream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
+- `Room` - A Room represents Real time audio and video communication.
+- `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
+- `Participant` - Participant represents someone who is attending the room's session, `me` (from `useMe`) represents self (You), for this self, other participants are `remote participants`.
+- `Media` - A participant's camera and mic, each with a state such as `"live"` or `"off"`. `VideoView` shows a participant's camera.
 
 <br/>
 
 ## Token Generation
 
-Token is used to create and validate a meeting using API and also initialise a meeting.
+Token is used to create and validate a room using API and also initialise a room.
 
 🛠️ `Development Environment`:
 
@@ -79,28 +76,37 @@ Token is used to create and validate a meeting using API and also initialise a m
 
 <br/>
 
-## API: Create and Validate meeting
+## API: Create and Validate room
 
-- `create meeting` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create meeting.
-- `validate meeting`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the meetingId.
+- `create room` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create room.
+- `validate room`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the roomId.
 
 <br/>
 
-## [Initialize a Meeting](https://docs.videosdk.live/react/api/sdk-reference/meeting-provider)
+## [Initialize a Room](https://docs.videosdk.live/react/api/sdk-reference/meeting-provider)
 
-- You can initialize the meeting using `MeetingProvider`. Meeting Provider simplifies configuration of meeting with by wrapping up core logic with `react-context`.
+- You can initialize the room using `RoomProvider`. Room Provider simplifies configuration of room with by wrapping up core logic with `react-context`. `autoSubscribe` receives everyone's audio and video.
 
 ```js
-<MeetingProvider
-  config={{
-    meetingId: "meeting-id",
-    micEnabled: true,
-    webcamEnabled: true,
-    name: "Participant Name",
-  }}
+<RoomProvider
+  roomId={"room-id"}
   token={"token"}
+  name={"Participant Name"}
+  micEnabled
+  cameraEnabled
+  roomOptions={{ autoSubscribe: true }}
   joinWithoutUserInteraction // Boolean
-></MeetingProvider>
+></RoomProvider>
+```
+
+- Without `joinWithoutUserInteraction`, `join()` from `useRoom` joins the room; it rejects with a `VideoSDKError` if the room cannot be joined.
+
+```js
+const { join } = useRoom();
+
+const onClick = async () => {
+  await join();
+};
 ```
 
 <br/>
@@ -108,11 +114,11 @@ Token is used to create and validate a meeting using API and also initialise a m
 ## [Enable/Disable Local Webcam](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/handling-media/on-off-camera)
 
 ```js
-const { toggleWebcam } = useMeeting();
+const { camera, setCamera } = useMe();
 
 const onClick = () => {
-  // Enable/Disable Webcam in Meeting
-  toggleWebcam();
+  // Enable/Disable Webcam in Room
+  setCamera(camera !== "live");
 };
 ```
 
@@ -121,50 +127,50 @@ const onClick = () => {
 ## [Mute/Unmute Local Audio](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/handling-media/mute-unmute-mic)
 
 ```js
-const { toggleMic } = useMeeting();
+const { mic, setMic } = useMe();
 
 const onClick = () => {
-  // Enable/Disable Mic in Meeting
-  toggleMic();
+  // Enable/Disable Mic in Room
+  setMic(mic !== "live");
 };
 ```
 
 <br/>
 
-## [Leave or End Meeting](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
 
 ```js
-const { leave, end } = useMeeting();
+const { leave, end } = useRoom();
 
 const onClick = () => {
-  // Leave Meeting
+  // Leave Room; this also turns off your camera, mic and everything else the call opened
   leave();
+};
 
-  //End Meeting
+const onClickEnd = () => {
+  //End Room for everyone, instead of leaving
   end();
 };
 ```
 
 <br/>
 
-## [Meeting Event callbacks](https://docs.videosdk.live/react/api/sdk-reference/use-meeting/events)
+## [Room Event callbacks](https://docs.videosdk.live/react/api/sdk-reference/use-meeting/events)
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the meeting after a user joins.
+By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins.
 
 ```js
-function onMeetingJoined() {
-  // This event will be emitted when a localParticipant(you) successfully joined the meeting.
-  console.log("onMeetingJoined");
+function onRoomJoined() {
+  // This event will be emitted when a localParticipant(you) successfully joined the room.
+  console.log("onRoomJoined");
 }
-function onMeetingLeft() {
-  // This event will be emitted when a localParticipant(you) left the meeting.
-  console.log("onMeetingLeft");
+function onRoomLeft() {
+  // This event will be emitted when a localParticipant(you) left the room.
+  console.log("onRoomLeft");
 }
 
-const { meetingId, meeting, localParticipant } = useMeeting({
-  onMeetingJoined,
-  onMeetingLeft,
-});
+const { me } = useMe({ onRoomJoined });
+const { id, room, participants } = useRoom({ onRoomLeft });
 ```
 
 <br/>

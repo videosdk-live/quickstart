@@ -1,0 +1,228 @@
+# VideoSDK for Android (Jetpack Compose)
+
+[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start)
+[![Discord](https://img.shields.io/discord/876774498798551130?label=Join%20on%20Discord)](https://discord.com/invite/f2WsNDN9S5)
+[![Register](https://img.shields.io/badge/Contact-Know%20More-blue)](https://app.videosdk.live/signup)
+
+At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
+
+This sample follows the [Android Quick Start](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start).
+
+## Setup Guide
+
+- Sign up on [VideoSDK](https://app.videosdk.live/) and visit [API Keys](https://app.videosdk.live/api-keys) section to get your API key and Secret key.
+
+- Get familiarized with [API key and Secret key](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/signup-and-create-api) and [Token](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/server-setup).
+
+<br/>
+
+## Prerequisites
+
+- Android Studio with JDK 17
+- An **arm64** Android device (Android 7.0 / API 24 or later) or an emulator with an **arm64-v8a** system image
+- Valid Video SDK [Account](https://app.videosdk.live/)
+
+<br/>
+
+## Run the Sample App
+
+### 1. Clone the sample project
+
+Clone the repository to your local environment.
+
+```sh
+git clone https://github.com/videosdk-live/quickstart.git
+```
+
+Open `quickstart/android-rtc/Videosdk_android_compose_quickstart` in Android Studio.
+
+### 2. Update the MainApplication.kt file
+
+Update `sampleToken` in `app/src/main/java/live/videosdk/rtc/android/quickstart/MainApplication.kt` with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+
+```kotlin
+val sampleToken = "YOUR_TOKEN"
+```
+
+### 3. Run the sample app
+
+Bingo, it's time to push the launch button. Run the app with **Shift+F10** or **▶ Run** from the toolbar.
+
+<br/>
+
+## Key Concepts
+
+- `Room` - A Room represents Real time audio and video communication.
+- `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
+- `Participant` - Participant represents someone who is attending the room's session, `VideoSDK.me` represents self (You), for this self, other participants are `remote participants`.
+- `MediaState` - The state of a participant's camera or mic, such as `LIVE` or `OFF`. `VideoSDKVideoView` shows a participant's camera.
+
+<br/>
+
+## Project Configuration
+
+This sample is already configured. If you are adding the SDK to your own app:
+
+Add the following permissions to `app/src/main/AndroidManifest.xml`.
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+```
+
+Initialize the SDK once, for example in `Application.onCreate()`.
+
+```kotlin
+VideoSDK.initialize(applicationContext)
+```
+
+<br/>
+
+## Token Generation
+
+Token is used to create and validate a room using API and also initialise a room.
+
+🛠️ `Development Environment`:
+
+- For development, you can use temporary token. Visit VideoSDK [dashboard](https://app.videosdk.live/api-keys) to generate temporary token.
+
+🌐 `Production Environment`:
+
+- For production, you have to set up an authentication server to authorize users. Follow our official example repositories to setup authentication server, [videosdk-rtc-api-server-examples](https://github.com/videosdk-live/videosdk-rtc-api-server-examples)
+
+<br/>
+
+## API: Create and Validate room
+
+- `create room` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create room.
+- `validate room`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the roomId.
+
+<br/>
+
+## [Join a Room](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/start-join-meeting)
+
+- You are `VideoSDK.me`. Turn on your camera and mic, set your name, then `join()` returns the `Room`. `autoSubscribe` receives everyone's audio and video.
+- `join()` and the other actions are `suspend` functions that throw a `VideoSDKException` if they fail.
+
+```kotlin
+val me = VideoSDK.me
+
+lifecycleScope.launch {
+    try {
+        me.setCamera(on = true)
+        me.setMic(on = true)
+        me.setName("Guest")
+        val room = me.join("abcd-efgh-ijkl", "YOUR TOKEN", RoomOptions(autoSubscribe = true))
+    } catch (e: VideoSDKException) {
+        // Show e.code
+    }
+}
+```
+
+<br/>
+
+## [Mute/Unmute Local Audio](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/mic-controls)
+
+```kotlin
+// unmute mic
+VideoSDK.me.setMic(on = true)
+
+// mute mic
+VideoSDK.me.setMic(on = false)
+```
+
+<br/>
+
+## [Enable/Disable Local Camera](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/camera-controls)
+
+```kotlin
+// enable camera
+VideoSDK.me.setCamera(on = true)
+
+// disable camera
+VideoSDK.me.setCamera(on = false)
+```
+
+<br/>
+
+## [Leave or End Room](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/leave-end-meeting)
+
+```kotlin
+// Only one participant will leave/exit the room; the rest of the participants will remain.
+room.leave()
+// Leaving also turns off your camera, mic and everything else the call opened.
+
+// The room will come to an end for each and every participant. So, use this function in accordance with your requirements.
+room.end()
+```
+
+<br/>
+
+## [Listen for Room Events](https://docs.videosdk.live/android/api/sdk-reference/meeting-class/meeting-event-listener-class)
+
+By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins. Callbacks arrive on the main thread.
+
+```kotlin
+VideoSDK.me.on<LocalEvent.RoomJoined> { event ->
+    // This event will be emitted when a localParticipant(you) successfully joined the room.
+}
+
+VideoSDK.me.on<LocalEvent.RoomLeft> { event ->
+    // This event will be emitted when a localParticipant(you) left the room, or a host removed you.
+}
+
+room.on<RoomEvent.ParticipantJoined> { event ->
+    // This event will be emitted when a new participant joined the room: event.participant.
+}
+
+room.on<RoomEvent.ParticipantLeft> { event ->
+    // This event will be emitted when a joined participant left the room: event.participant, event.reason.
+}
+
+room.on<RoomEvent.Error> { event ->
+    // This event will be emitted when the room reports an error: event.error.code.
+}
+```
+
+A listener added after the join also gets everyone already in the room. Listeners on `VideoSDK.me` outlive the room, so remove them with the `remove()` of the listener that `on` returns.
+
+<br/>
+
+## [Listen for Media Events](https://docs.videosdk.live/android/api/sdk-reference/participant-class/participant-event-listener-class)
+
+Each participant, you included, delivers its own media events.
+
+```kotlin
+participant.on<ParticipantEvent.MediaChanged> { event ->
+    // This event will be triggered whenever a participant's camera, mic or screen share changes: event.source, event.state.
+}
+```
+
+Show a participant's camera with `participant.attach(videoView)` on a `VideoSDKVideoView`, and `participant.detach(videoView)` when the view goes away.
+
+If you want to learn more about the SDK, read the Complete Documentation of [Android VideoSDK](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/getting-started)
+
+<br/>
+
+## Examples
+
+- [Prebuilt SDK Examples](https://github.com/videosdk-live/videosdk-rtc-prebuilt-examples)
+- [JavaScript SDK Example](https://github.com/videosdk-live/videosdk-rtc-javascript-sdk-example)
+- [React JS SDK Example](https://github.com/videosdk-live/videosdk-rtc-react-sdk-example)
+- [React Native SDK Example](https://github.com/videosdk-live/videosdk-rtc-react-native-sdk-example)
+- [Flutter SDK Example](https://github.com/videosdk-live/videosdk-rtc-flutter-sdk-example)
+- [Android SDK Example](https://github.com/videosdk-live/videosdk-rtc-android-java-sdk-example)
+- [iOS SDK Example](https://github.com/videosdk-live/videosdk-rtc-ios-sdk-example)
+
+## Documentation
+
+[Read the documentation](https://docs.videosdk.live/) to start using Video SDK.
+
+<br/>
+
+## Community
+
+- [Discord](https://discord.gg/Gpmj6eCq5u) - To get involved with the Video SDK community, ask questions and share tips.
+- [Twitter](https://twitter.com/video_sdk) - To receive updates, announcements, blog posts, and general Video SDK tips.

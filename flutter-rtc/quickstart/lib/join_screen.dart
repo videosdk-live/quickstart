@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'api_call.dart';
+import 'api_service.dart';
 import 'room_screen.dart';
 
 class JoinScreen extends StatelessWidget {
@@ -9,7 +9,7 @@ class JoinScreen extends StatelessWidget {
 
   void onCreateButtonPressed(BuildContext context) async {
     // call api to create room and then navigate to RoomScreen with roomId,token
-    await createRoomId().then((roomId) {
+    await ApiService.createRoom(token).then((roomId) {
       if (!context.mounted) return;
       Navigator.of(context).push(
         MaterialPageRoute(

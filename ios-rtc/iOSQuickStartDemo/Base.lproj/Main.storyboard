@@ -7,10 +7,10 @@
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
-        <!--Start Meeting View Controller-->
+        <!--Start Room View Controller-->
         <scene sceneID="tne-QT-ifu">
             <objects>
-                <viewController storyboardIdentifier="StartMeetingViewController" id="BYZ-38-t0r" customClass="StartMeetingViewController" customModule="iOSQuickStartDemo" customModuleProvider="target" sceneMemberID="viewController">
+                <viewController storyboardIdentifier="JoinViewController" id="BYZ-38-t0r" customClass="JoinViewController" customModule="iOSQuickStartDemo" customModuleProvider="target" sceneMemberID="viewController">
                     <layoutGuides>
                         <viewControllerLayoutGuide type="top" id="nxk-hK-Jd3"/>
                         <viewControllerLayoutGuide type="bottom" id="K4V-r0-JBP"/>
@@ -25,7 +25,7 @@
                                     <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="ZKo-Et-KrH" userLabel="MiddleView">
                                         <rect key="frame" x="0.0" y="231.66666666666669" width="390" height="300.00000000000006"/>
                                         <subviews>
-                                            <textField opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="248" contentHorizontalAlignment="left" contentVerticalAlignment="center" borderStyle="roundedRect" placeholder="Enter meeting id" textAlignment="center" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="q7H-d6-Wp7">
+                                            <textField opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="248" contentHorizontalAlignment="left" contentVerticalAlignment="center" borderStyle="roundedRect" placeholder="Enter room id" textAlignment="center" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="q7H-d6-Wp7">
                                                 <rect key="frame" x="30" y="140" width="330" height="50"/>
                                                 <constraints>
                                                     <constraint firstAttribute="height" constant="50" id="Z1V-IG-iBu"/>
@@ -39,9 +39,9 @@
                                                     <constraint firstAttribute="height" constant="50" id="sYe-bV-L6i"/>
                                                 </constraints>
                                                 <state key="normal" title="Button"/>
-                                                <buttonConfiguration key="configuration" style="filled" title="Join meeting"/>
+                                                <buttonConfiguration key="configuration" style="filled" title="Join room"/>
                                                 <connections>
-                                                    <action selector="btnJoinMeetingTapped:" destination="BYZ-38-t0r" eventType="touchUpInside" id="7uD-6Y-ehV"/>
+                                                    <action selector="btnJoinRoomTapped:" destination="BYZ-38-t0r" eventType="touchUpInside" id="7uD-6Y-ehV"/>
                                                 </connections>
                                             </button>
                                             <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="--------- OR ----------" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="kLf-D3-auE">
@@ -56,9 +56,9 @@
                                                     <constraint firstAttribute="height" constant="50" id="e8l-su-D5Y"/>
                                                 </constraints>
                                                 <state key="normal" title="Button"/>
-                                                <buttonConfiguration key="configuration" style="filled" title="Create meeting"/>
+                                                <buttonConfiguration key="configuration" style="filled" title="Create room"/>
                                                 <connections>
-                                                    <action selector="btnCreateMeetingTapped:" destination="BYZ-38-t0r" eventType="touchUpInside" id="jFV-JP-Cj7"/>
+                                                    <action selector="btnCreateRoomTapped:" destination="BYZ-38-t0r" eventType="touchUpInside" id="jFV-JP-Cj7"/>
                                                 </connections>
                                             </button>
                                         </subviews>
@@ -102,10 +102,10 @@
                         </constraints>
                     </view>
                     <connections>
-                        <outlet property="btnCreateMeeting" destination="783-Yf-zTe" id="Eh0-0b-brg"/>
-                        <outlet property="btnJoinMeeting" destination="2xu-fq-aTh" id="TBQ-6m-c10"/>
-                        <outlet property="txtMeetingId" destination="q7H-d6-Wp7" id="cWJ-ut-vWm"/>
-                        <segue destination="OD8-rL-Zu8" kind="presentation" identifier="StartMeeting" id="1KU-nF-Qlf"/>
+                        <outlet property="btnCreateRoom" destination="783-Yf-zTe" id="Eh0-0b-brg"/>
+                        <outlet property="btnJoinRoom" destination="2xu-fq-aTh" id="TBQ-6m-c10"/>
+                        <outlet property="txtRoomId" destination="q7H-d6-Wp7" id="cWJ-ut-vWm"/>
+                        <segue destination="OD8-rL-Zu8" kind="presentation" identifier="StartRoom" id="1KU-nF-Qlf"/>
                     </connections>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="dkx-z0-nzr" sceneMemberID="firstResponder"/>
@@ -129,10 +129,10 @@
             </objects>
             <point key="canvasLocation" x="685" y="4"/>
         </scene>
-        <!--Meeting View Controller-->
+        <!--Room View Controller-->
         <scene sceneID="PhC-Fv-yzH">
             <objects>
-                <viewController storyboardIdentifier="MeetingViewController" id="dTX-64-TDl" customClass="MeetingViewController" customModule="iOSQuickStartDemo" customModuleProvider="target" sceneMemberID="viewController">
+                <viewController storyboardIdentifier="RoomViewController" id="dTX-64-TDl" customClass="RoomViewController" customModule="iOSQuickStartDemo" customModuleProvider="target" sceneMemberID="viewController">
                     <layoutGuides>
                         <viewControllerLayoutGuide type="top" id="CVP-9V-B3o"/>
                         <viewControllerLayoutGuide type="bottom" id="9yS-2m-YMn"/>
@@ -144,7 +144,7 @@
                             <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="gqA-co-uBs" userLabel="ScreenView">
                                 <rect key="frame" x="16" y="56" width="358" height="697"/>
                                 <subviews>
-                                    <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Meeting Id: " textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="tVJ-KY-bFL">
+                                    <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Room Id: " textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="tVJ-KY-bFL">
                                         <rect key="frame" x="20" y="20" width="318" height="0.0"/>
                                         <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="17"/>
                                         <color key="textColor" red="1" green="1" blue="1" alpha="1" colorSpace="calibratedRGB"/>
@@ -159,7 +159,7 @@
                                                 <color key="textColor" red="1" green="1" blue="1" alpha="1" colorSpace="calibratedRGB"/>
                                                 <nil key="highlightedColor"/>
                                             </label>
-                                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="xhF-nq-hsd" userLabel="LocalParticipantVideoView" customClass="RTCMTLVideoView" customModule="VideoSDKRTC">
+                                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="xhF-nq-hsd" userLabel="LocalParticipantVideoView">
                                                 <rect key="frame" x="0.0" y="0.0" width="358" height="230"/>
                                                 <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                             </view>
@@ -184,7 +184,7 @@
                                                 <color key="textColor" red="1" green="1" blue="1" alpha="1" colorSpace="calibratedRGB"/>
                                                 <nil key="highlightedColor"/>
                                             </label>
-                                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="OV0-Hh-RN1" userLabel="RemoteParticipantVideoView" customClass="RTCMTLVideoView" customModule="VideoSDKRTC">
+                                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="OV0-Hh-RN1" userLabel="RemoteParticipantVideoView">
                                                 <rect key="frame" x="0.0" y="0.0" width="358" height="230"/>
                                                 <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                             </view>
@@ -277,7 +277,7 @@
                         <outlet property="btnToggleMic" destination="OFE-fs-njU" id="PbM-Y4-Ymq"/>
                         <outlet property="btnToggleVideo" destination="ma6-Pj-bYq" id="bmF-J6-sHb"/>
                         <outlet property="lblLocalParticipantNoMedia" destination="lTo-XM-1Fj" id="wS0-5t-z1m"/>
-                        <outlet property="lblMeetingId" destination="tVJ-KY-bFL" id="UIq-9s-thc"/>
+                        <outlet property="lblRoomId" destination="tVJ-KY-bFL" id="UIq-9s-thc"/>
                         <outlet property="lblRemoteParticipantNoMedia" destination="a3N-i5-0Du" id="eJ0-9s-MWZ"/>
                         <outlet property="localParticipantVideoView" destination="xhF-nq-hsd" id="DtC-Na-CXO"/>
                         <outlet property="localParticipantViewContainer" destination="dbp-bl-6EN" id="JFF-fI-yvi"/>

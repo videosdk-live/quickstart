@@ -2,76 +2,48 @@ import 'package:flutter/material.dart';
 import 'package:videosdk/videosdk.dart';
 
 class ParticipantTile extends StatefulWidget {
-  final Room room;
   final Participant participant;
-  const ParticipantTile(
-      {super.key, required this.room, required this.participant});
+  const ParticipantTile({super.key, required this.participant});
 
   @override
   State<ParticipantTile> createState() => _ParticipantTileState();
 }
 
 class _ParticipantTileState extends State<ParticipantTile> {
-  RTCStream? videoStream;
+  late final EventListener _mediaListener;
 
   @override
   void initState() {
     super.initState();
-    // initial video stream for the participant
-    videoStream = widget.participant.streams.values
-        .where((stream) => stream.kind == MediaType.VIDEO)
-        .firstOrNull;
-    _initStreamListeners();
-  }
-
-  @override
-  void setState(fn) {
-    if (mounted) {
-      super.setState(fn);
-    }
-  }
-
-  // Stream events are delivered on the room.
-  // stream.participantId is the id of the participant the stream belongs to.
-  void _initStreamListeners() {
-    widget.room.on(Events.streamEnabled, _onStreamEnabled);
-    widget.room.on(Events.streamDisabled, _onStreamDisabled);
-  }
-
-  bool _isVideoOfThisParticipant(RTCStream stream) =>
-      stream.participantId == widget.participant.id &&
-      stream.kind == MediaType.VIDEO;
-
-  void _onStreamEnabled(RTCStream stream) {
-    if (_isVideoOfThisParticipant(stream)) {
-      setState(() => videoStream = stream);
-    }
-  }
-
-  void _onStreamDisabled(RTCStream stream) {
-    if (_isVideoOfThisParticipant(stream)) {
-      setState(() => videoStream = null);
-    }
+    // Redraw when their camera turns on or off
+    _mediaListener = widget.participant.on<MediaChangedEvent>(
+      (_) => setState(() {}),
+    );
   }
 
   @override
   void dispose() {
-    // The room outlives the tile, so remove the handlers from it.
-    widget.room.off(Events.streamEnabled, _onStreamEnabled);
-    widget.room.off(Events.streamDisabled, _onStreamDisabled);
+    // Listeners on VideoSDK.me outlive the room, so remove it
+    _mediaListener.remove();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final camera =
+        widget.participant.getMediaState(source: TrackSource.camera);
+    // Paused and frozen video come back by themselves, so keep it on screen
+    final cameraOff = camera == MediaState.off || camera == MediaState.muted;
+
     return Padding(
       padding: const EdgeInsets.all(8.0),
-      child: videoStream != null
-          ? RTCVideoView(
-              videoStream?.renderer as RTCVideoRenderer,
-              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-            )
-          : Container(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Stays attached while the camera goes off and on
+          VideoView(participant: widget.participant),
+          if (cameraOff)
+            Container(
               color: Colors.grey.shade800,
               child: const Center(
                 child: Icon(
@@ -80,6 +52,8 @@ class _ParticipantTileState extends State<ParticipantTile> {
                 ),
               ),
             ),
+        ],
+      ),
     );
   }
 }

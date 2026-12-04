@@ -1,5 +1,4 @@
 import 'dart:async' show unawaited;
-import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:videosdk/videosdk.dart';
 import './room_controls.dart';
@@ -17,155 +16,182 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  late Room _room;
-  var micEnabled = true;
-  var camEnabled = true;
+  // You, from app start: your camera, mic and joining are on VideoSDK.me
+  final LocalParticipant _me = VideoSDK.me;
+  final List<EventListener> _listeners = [];
+  Room? _room;
 
   Map<String, Participant> participants = {};
 
   @override
   void initState() {
     super.initState();
-    // create room
-    _room = VideoSDK.createRoom(
-      roomId: widget.roomId,
-      token: widget.token,
-      participantName: "John Doe",
-      micEnabled: micEnabled,
-      camEnabled: camEnabled,
-      defaultCamera: FacingMode.FRONT, // camera used when the room starts
-    );
-
-    setRoomEventListener();
-
-    // Join room
-    unawaited(joinRoom());
+    unawaited(startCall());
   }
 
-  Future<void> joinRoom() async {
-    // On Android, the SDK does not ask for camera and microphone permission.
+  Future<void> startCall() async {
+    await turnOnCameraAndMic();
+    // Closed while the camera and mic were starting: turn them off, don't join
+    if (!mounted) return leaveRoom();
+    await joinRoom();
+  }
+
+  // Step 2: Turn on the camera and mic
+  Future<void> turnOnCameraAndMic() async {
+    // Ask for the camera, mic and other permissions a call uses
     await VideoSDK.requestPermissions();
+
+    // Each has its own try, so a failure never blocks the join
     try {
-      await _room.join();
-    } on VideoSDKError catch (error) {
-      log("Could not join the room: ${error.code} ${error.name}");
+      await _me.setCamera(true);
+    } on DeviceException catch (error) {
+      showMessage("Could not turn on the camera: ${error.code}");
     }
-  }
-
-  @override
-  void setState(fn) {
-    if (mounted) {
-      super.setState(fn);
-    }
-  }
-
-  // listening to room events
-  void setRoomEventListener() {
-    _room.on(Events.roomJoined, () {
-      setState(() {
-        participants.putIfAbsent(
-            _room.localParticipant.id, () => _room.localParticipant);
-      });
-    });
-
-    _room.on(
-      Events.participantJoined,
-      (Participant participant) {
-        setState(
-          () => participants.putIfAbsent(participant.id, () => participant),
-        );
-      },
-    );
-
-    _room.on(Events.participantLeft,
-        (Participant participant, LeaveReason reason) {
-      if (participants.containsKey(participant.id)) {
-        setState(
-          () => participants.remove(participant.id),
-        );
-      }
-    });
-
-    _room.on(Events.roomLeft, () {
-      participants.clear();
-      Navigator.popUntil(context, ModalRoute.withName('/'));
-    });
-  }
-
-  Future<void> leaveRoom() async {
     try {
-      await _room.leave();
-    } on VideoSDKError catch (error) {
-      // 3054: the room has already left.
-      if (error.code != 3054) {
-        log("Could not leave the room: ${error.code} ${error.name}");
-      }
+      await _me.setMic(true);
+    } on DeviceException catch (error) {
+      showMessage("Could not turn on the mic: ${error.code}");
     }
   }
+
+  // Step 3: Join the room
+  Future<void> joinRoom() async {
+    final Room room;
+    try {
+      await _me.setName("John Doe");
+      room = await _me.join(
+        widget.roomId,
+        widget.token,
+        // Receive everyone's audio and video without subscribing to each
+        options: const RoomOptions(autoSubscribe: true),
+      );
+    } on VideoSDKException catch (error) {
+      if (!mounted) return leaveRoom();
+      showMessage("Could not join the room: ${error.code}");
+      unawaited(Navigator.maybePop(context));
+      return;
+    }
+    _room = room;
+    // The screen closed while joining: leave right away
+    if (!mounted) return leaveRoom();
+
+    setState(() => participants[_me.id] = _me);
+    showParticipants(room);
+    // The room ended for you, such as a host removing you: close the screen, which leaves
+    _listeners.add(_me.on<RoomLeftEvent>((_) => Navigator.maybePop(context)));
+  }
+
+  // Step 4: Show the participants
+  void showParticipants(Room room) {
+    _listeners.addAll([
+      // Added after join, this also gets everyone already in the room
+      room.on<ParticipantJoinedEvent>((event) {
+        final participant = event.participant;
+        setState(() => participants[participant.id] = participant);
+      }),
+      room.on<ParticipantLeftEvent>((event) {
+        setState(() => participants.remove(event.participant.id));
+      }),
+    ]);
+  }
+
+  // Step 5: Toggle the mic and camera
+  // A mic turned off reads muted or off, so only live counts as on
+  bool get _micOn =>
+      _me.getMediaState(source: TrackSource.microphone) == MediaState.live;
+  bool get _cameraOn =>
+      _me.getMediaState(source: TrackSource.camera) == MediaState.live;
 
   Future<void> toggleMic() async {
     try {
-      micEnabled ? await _room.muteMic() : await _room.unmuteMic();
-      micEnabled = !micEnabled;
-    } on VideoSDKError catch (error) {
-      log("Could not toggle the mic: ${error.code} ${error.name}");
+      await _me.setMic(!_micOn);
+    } on VideoSDKException catch (error) {
+      showMessage("Could not toggle the mic: ${error.code}");
     }
   }
 
   Future<void> toggleCamera() async {
     try {
-      camEnabled ? await _room.disableCam() : await _room.enableCam();
-      camEnabled = !camEnabled;
-    } on VideoSDKError catch (error) {
-      log("Could not toggle the camera: ${error.code} ${error.name}");
+      await _me.setCamera(!_cameraOn);
+    } on VideoSDKException catch (error) {
+      showMessage("Could not toggle the camera: ${error.code}");
     }
   }
 
-  // This widget is the root of your application.
+  // Step 6: Leave the room
+  // leave() also turns off the camera, mic and everything else the call opened.
+  Future<void> leaveRoom() async {
+    final room = _room;
+    if (room != null) return room.leave();
+    // No room yet: turn off what Step 2 turned on. Either can fail while still
+    // joining; the join runs this again once it ends.
+    try {
+      await _me.setCamera(false);
+    } on VideoSDKException catch (_) {}
+    try {
+      // releaseOnMute closes the mic instead of only muting it
+      await _me.setMic(
+        false,
+        options: const MicrophoneOptions(releaseOnMute: true),
+      );
+    } on VideoSDKException catch (_) {}
+  }
+
+  void showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  void dispose() {
+    // Listeners on VideoSDK.me outlive the room, so remove them all
+    for (final listener in _listeners) {
+      listener.remove();
+    }
+    // Closing the screen, by Leave, back or the room ending, leaves the room
+    unawaited(leaveRoom());
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      // leave the room when the back button closes the screen
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) unawaited(leaveRoom());
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('VideoSDK QuickStart'),
-        ),
-        body: Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Column(
-            children: [
-              Text(widget.roomId),
-              //render all participant
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: GridView.builder(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      mainAxisExtent: 300,
-                    ),
-                    itemBuilder: (context, index) {
-                      return ParticipantTile(
-                          key: Key(participants.values.elementAt(index).id),
-                          room: _room,
-                          participant: participants.values.elementAt(index));
-                    },
-                    itemCount: participants.length,
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('VideoSDK QuickStart'),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Column(
+          children: [
+            Text(widget.roomId),
+            //render all participant
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: GridView.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    mainAxisExtent: 300,
                   ),
+                  itemBuilder: (context, index) {
+                    final participant = participants.values.elementAt(index);
+                    // A new object for someone who rejoins gets a new tile
+                    return ParticipantTile(
+                        key: ObjectKey(participant), participant: participant);
+                  },
+                  itemCount: participants.length,
                 ),
               ),
-              RoomControls(
-                onToggleMicButtonPressed: toggleMic,
-                onToggleCameraButtonPressed: toggleCamera,
-                onLeaveButtonPressed: leaveRoom,
-              ),
-            ],
-          ),
+            ),
+            RoomControls(
+              onToggleMicButtonPressed: toggleMic,
+              onToggleCameraButtonPressed: toggleCamera,
+              // maybePop, so a second tap cannot pop the join screen
+              onLeaveButtonPressed: () => Navigator.maybePop(context),
+            ),
+          ],
         ),
       ),
     );

@@ -10,23 +10,22 @@
 		84AC8A642F7F874600E8E741 /* VideoSDKRTCSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 84AC8A632F7F874600E8E741 /* VideoSDKRTCSwift */; };
 		B27B164D29BF85B600FD273D /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27B164C29BF85B600FD273D /* AppDelegate.swift */; };
 		B27B164F29BF85B600FD273D /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27B164E29BF85B600FD273D /* SceneDelegate.swift */; };
-		B27B165129BF85B600FD273D /* MeetingViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27B165029BF85B600FD273D /* MeetingViewController.swift */; };
+		B27B165129BF85B600FD273D /* RoomViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27B165029BF85B600FD273D /* RoomViewController.swift */; };
 		B27B165429BF85B600FD273D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B27B165229BF85B600FD273D /* Main.storyboard */; };
 		B27B165629BF85B700FD273D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B27B165529BF85B700FD273D /* Assets.xcassets */; };
 		B27B165929BF85B700FD273D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B27B165729BF85B700FD273D /* LaunchScreen.storyboard */; };
 		B27B166229BF8A9500FD273D /* APIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27B166129BF8A9500FD273D /* APIService.swift */; };
 		B284376929C8EF79007E0501 /* LoaderUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = B284376829C8EF79007E0501 /* LoaderUtils.swift */; };
 		B284376C29C8EFC4007E0501 /* RoomStruct.swift in Sources */ = {isa = PBXBuildFile; fileRef = B284376B29C8EFC4007E0501 /* RoomStruct.swift */; };
-		B284376E29C8EFDE007E0501 /* MeetingData.swift in Sources */ = {isa = PBXBuildFile; fileRef = B284376D29C8EFDE007E0501 /* MeetingData.swift */; };
 		B284377029C8F009007E0501 /* AlertUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = B284376F29C8F009007E0501 /* AlertUtils.swift */; };
-		B2E581C929C4DC930091573E /* StartMeetingViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E581C829C4DC930091573E /* StartMeetingViewController.swift */; };
+		B2E581C929C4DC930091573E /* JoinViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E581C829C4DC930091573E /* JoinViewController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		B27B164929BF85B600FD273D /* iOSQuickStartDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iOSQuickStartDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B27B164C29BF85B600FD273D /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		B27B164E29BF85B600FD273D /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
-		B27B165029BF85B600FD273D /* MeetingViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingViewController.swift; sourceTree = "<group>"; };
+		B27B165029BF85B600FD273D /* RoomViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomViewController.swift; sourceTree = "<group>"; };
 		B27B165329BF85B600FD273D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		B27B165529BF85B700FD273D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B27B165829BF85B700FD273D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
@@ -34,9 +33,8 @@
 		B27B166129BF8A9500FD273D /* APIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIService.swift; sourceTree = "<group>"; };
 		B284376829C8EF79007E0501 /* LoaderUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoaderUtils.swift; sourceTree = "<group>"; };
 		B284376B29C8EFC4007E0501 /* RoomStruct.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomStruct.swift; sourceTree = "<group>"; };
-		B284376D29C8EFDE007E0501 /* MeetingData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingData.swift; sourceTree = "<group>"; };
 		B284376F29C8F009007E0501 /* AlertUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertUtils.swift; sourceTree = "<group>"; };
-		B2E581C829C4DC930091573E /* StartMeetingViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartMeetingViewController.swift; sourceTree = "<group>"; };
+		B2E581C829C4DC930091573E /* JoinViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinViewController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -105,7 +103,6 @@
 			isa = PBXGroup;
 			children = (
 				B284376B29C8EFC4007E0501 /* RoomStruct.swift */,
-				B284376D29C8EFDE007E0501 /* MeetingData.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -113,8 +110,8 @@
 		B2E581C729C4DC670091573E /* ViewControllers */ = {
 			isa = PBXGroup;
 			children = (
-				B27B165029BF85B600FD273D /* MeetingViewController.swift */,
-				B2E581C829C4DC930091573E /* StartMeetingViewController.swift */,
+				B27B165029BF85B600FD273D /* RoomViewController.swift */,
+				B2E581C829C4DC930091573E /* JoinViewController.swift */,
 			);
 			path = ViewControllers;
 			sourceTree = "<group>";
@@ -193,15 +190,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B27B165129BF85B600FD273D /* MeetingViewController.swift in Sources */,
+				B27B165129BF85B600FD273D /* RoomViewController.swift in Sources */,
 				B27B164D29BF85B600FD273D /* AppDelegate.swift in Sources */,
 				B27B166229BF8A9500FD273D /* APIService.swift in Sources */,
 				B27B164F29BF85B600FD273D /* SceneDelegate.swift in Sources */,
 				B284376929C8EF79007E0501 /* LoaderUtils.swift in Sources */,
 				B284377029C8F009007E0501 /* AlertUtils.swift in Sources */,
 				B284376C29C8EFC4007E0501 /* RoomStruct.swift in Sources */,
-				B2E581C929C4DC930091573E /* StartMeetingViewController.swift in Sources */,
-				B284376E29C8EFDE007E0501 /* MeetingData.swift in Sources */,
+				B2E581C929C4DC930091573E /* JoinViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

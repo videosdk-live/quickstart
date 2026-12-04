@@ -1,274 +1,36 @@
-import React, { useState } from 'react';
-import {
-  TouchableOpacity,
-  Text,
-  TextInput,
-  View,
-  FlatList,
-} from 'react-native';
+import { useState } from 'react';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import {
-  RoomProvider,
-  useRoom,
-  useParticipant,
-  useMediaDevice,
-  Constants,
-  MediaStream,
-  RTCView,
-} from '@videosdk.live/react-native-sdk';
-import { createMeeting, token } from './api';
-
-function JoinScreen(props) {
-  const [meetingVal, setMeetingVal] = useState('');
-  return (
-    <SafeAreaView
-      style={{
-        flex: 1,
-        backgroundColor: '#F6F6FF',
-        justifyContent: 'center',
-        paddingHorizontal: 6 * 10,
-      }}
-    >
-      <TouchableOpacity
-        onPress={() => {
-          props.getMeetingId();
-        }}
-        style={{ backgroundColor: '#1178F8', padding: 12, borderRadius: 6 }}
-      >
-        <Text style={{ color: 'white', alignSelf: 'center', fontSize: 18 }}>
-          Create Meeting
-        </Text>
-      </TouchableOpacity>
-
-      <Text
-        style={{
-          alignSelf: 'center',
-          fontSize: 22,
-          marginVertical: 16,
-          fontStyle: 'italic',
-          color: 'grey',
-        }}
-      >
-        ---------- OR ----------
-      </Text>
-      <TextInput
-        value={meetingVal}
-        onChangeText={setMeetingVal}
-        placeholder={'XXXX-XXXX-XXXX'}
-        style={{
-          padding: 12,
-          borderWidth: 1,
-          borderRadius: 6,
-          fontStyle: 'italic',
-        }}
-      />
-      <TouchableOpacity
-        style={{
-          backgroundColor: '#1178F8',
-          padding: 12,
-          marginTop: 14,
-          borderRadius: 6,
-        }}
-        onPress={() => {
-          props.getMeetingId(meetingVal);
-        }}
-      >
-        <Text style={{ color: 'white', alignSelf: 'center', fontSize: 18 }}>
-          Join Meeting
-        </Text>
-      </TouchableOpacity>
-    </SafeAreaView>
-  );
-}
-
-const Button = ({ onPress, buttonText, backgroundColor }) => {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={{
-        backgroundColor: backgroundColor,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 12,
-        borderRadius: 4,
-      }}
-    >
-      <Text style={{ color: 'white', fontSize: 12 }}>{buttonText}</Text>
-    </TouchableOpacity>
-  );
-};
-
-function ControlsContainer({ join, leave, toggleCam, toggleMic }) {
-  const { requestPermission } = useMediaDevice();
-
-  const handleJoin = async () => {
-    try {
-      // Android no longer asks for camera and microphone access by itself
-      await requestPermission(Constants.permission.AUDIO_AND_VIDEO);
-      await join();
-    } catch (error) {
-      console.error('Failed to join meeting', error);
-    }
-  };
-
-  const handleToggleWebcam = async () => {
-    try {
-      await toggleCam();
-    } catch (error) {
-      console.error('Failed to toggle webcam', error);
-    }
-  };
-
-  const handleToggleMic = async () => {
-    try {
-      await toggleMic();
-    } catch (error) {
-      console.error('Failed to toggle mic', error);
-    }
-  };
-
-  const handleLeave = async () => {
-    try {
-      await leave();
-    } catch (error) {
-      console.error('Failed to leave meeting', error);
-    }
-  };
-
-  return (
-    <View
-      style={{
-        padding: 24,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-      }}
-    >
-      <Button
-        onPress={handleJoin}
-        buttonText={'Join'}
-        backgroundColor={'#1178F8'}
-      />
-      <Button
-        onPress={handleToggleWebcam}
-        buttonText={'Toggle Webcam'}
-        backgroundColor={'#1178F8'}
-      />
-      <Button
-        onPress={handleToggleMic}
-        buttonText={'Toggle Mic'}
-        backgroundColor={'#1178F8'}
-      />
-      <Button
-        onPress={handleLeave}
-        buttonText={'Leave'}
-        backgroundColor={'#FF0000'}
-      />
-    </View>
-  );
-}
-function ParticipantView({ participantId }) {
-  const { webcamStream, webcamOn } = useParticipant(participantId);
-  return webcamOn && webcamStream ? (
-    <RTCView
-      streamURL={new MediaStream([webcamStream.track]).toURL()}
-      objectFit={'cover'}
-      style={{
-        height: 300,
-        marginVertical: 8,
-        marginHorizontal: 8,
-      }}
-    />
-  ) : (
-    <View
-      style={{
-        backgroundColor: 'grey',
-        height: 300,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginVertical: 8,
-        marginHorizontal: 8,
-      }}
-    >
-      <Text style={{ fontSize: 16 }}>NO MEDIA</Text>
-    </View>
-  );
-}
-
-function ParticipantList({ participants }) {
-  return participants.length > 0 ? (
-    <FlatList
-      data={participants}
-      renderItem={({ item }) => {
-        return <ParticipantView participantId={item} />;
-      }}
-    />
-  ) : (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: '#F6F6FF',
-        justifyContent: 'center',
-        alignItems: 'center',
-      }}
-    >
-      <Text style={{ fontSize: 20 }}>Press Join button to enter meeting.</Text>
-    </View>
-  );
-}
-
-function MeetingView() {
-  // Get `participants` from useRoom Hook
-  const { join, leave, toggleCam, toggleMic, participants, roomId } =
-    useRoom({});
-  const participantsArrId = [...participants.keys()];
-
-  return (
-    <View style={{ flex: 1 }}>
-      {roomId ? (
-        <Text style={{ fontSize: 18, padding: 12 }}>
-          Meeting Id :{roomId}
-        </Text>
-      ) : null}
-      <ParticipantList participants={participantsArrId} />
-      <ControlsContainer
-        join={join}
-        leave={leave}
-        toggleCam={toggleCam}
-        toggleMic={toggleMic}
-      />
-    </View>
-  );
-}
+import { RoomProvider } from '@videosdk.live/react-native-sdk';
+import { createRoom, token } from './APIService';
+import { JoinScreen } from './JoinScreen';
+import { RoomView } from './RoomView';
 
 function AppContent() {
-  const [meetingId, setMeetingId] = useState(null);
+  const [roomId, setRoomId] = useState(null);
 
-  const getMeetingId = async id => {
+  const getRoomId = async id => {
     if (!token) {
-      console.error('PLEASE PROVIDE TOKEN IN api.js FROM app.videosdk.live');
+      console.error('PLEASE PROVIDE TOKEN IN APIService.js FROM app.videosdk.live');
       return;
     }
-    const meetingId = id == null ? await createMeeting({ token }) : id;
-    setMeetingId(meetingId);
+    const roomId = id == null ? await createRoom({ token }) : id;
+    setRoomId(roomId);
   };
 
-  return meetingId ? (
+  return roomId ? (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F6F6FF' }}>
+      {/* join() in Controls sets this name, then joins this room with these options. */}
       <RoomProvider
-        config={{
-          roomId: meetingId,
-          micEnabled: false,
-          camEnabled: true,
-          participantName: 'Test User',
-          defaultCamera: 'front',
-        }}
+        roomId={roomId}
         token={token}
+        name="Test User"
+        roomOptions={{ autoSubscribe: true }}
       >
-        <MeetingView />
+        <RoomView />
       </RoomProvider>
     </SafeAreaView>
   ) : (
-    <JoinScreen getMeetingId={getMeetingId} />
+    <JoinScreen getRoomId={getRoomId} />
   );
 }
 

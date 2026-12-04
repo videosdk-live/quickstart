@@ -1,8 +1,8 @@
 package live.videosdk.rtc.android.quickstart
 
 import android.app.Application
+import live.videosdk.rtc.android.LogLevel
 import live.videosdk.rtc.android.VideoSDK
-import live.videosdk.rtc.android.lib.tracing.LogLevel
 
 class MainApplication : Application() {
 
@@ -11,8 +11,7 @@ class MainApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // SDK logs stay silent until a level is set; DEBUG shows what the SDK does while you build.
-        VideoSDK.setLogLevel(LogLevel.DEBUG)
-        VideoSDK.initialize(applicationContext)
+        // DEBUG shows what the SDK does while you build; without it the SDK logs at INFO.
+        VideoSDK.initialize(applicationContext, LogLevel.DEBUG)
     }
 }
