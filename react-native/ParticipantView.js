@@ -11,7 +11,7 @@ export function ParticipantView({ participant }) {
       {camera === 'off' || camera === 'muted' ? (
         <View
           style={{
-            ...StyleSheet.absoluteFillObject,
+            ...StyleSheet.absoluteFill,
             backgroundColor: 'grey',
             justifyContent: 'center',
             alignItems: 'center',

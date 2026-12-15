@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun RoomScreen(roomId: String, viewModel: RoomViewModel, modifier: Modifier = Modifier) {
-    // Back button leaves the room; RoomLeft brings the join screen back.
+    // Back button leaves the room; me.roomLeft brings the join screen back.
     BackHandler { viewModel.leaveRoom() }
 
     Column(modifier = modifier.fillMaxSize()) {

@@ -1,8 +1,8 @@
 package live.videosdk.rtc.android.quickstart
 
 import android.app.Application
-import live.videosdk.rtc.android.LogLevel
-import live.videosdk.rtc.android.VideoSDK
+import live.videosdk.client.LogLevel
+import live.videosdk.client.VideoSDK
 
 class MainApplication : Application() {
 
@@ -12,6 +12,6 @@ class MainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // DEBUG shows what the SDK does while you build; without it the SDK logs at INFO.
-        VideoSDK.initialize(applicationContext, LogLevel.DEBUG)
+        VideoSDK.initialize(logLevel = LogLevel.DEBUG)
     }
 }

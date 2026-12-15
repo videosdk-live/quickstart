@@ -5,6 +5,7 @@
 //  Created by Parth Asodariya on 13/03/23.
 //
 
+import Combine
 import UIKit
 import VideoSDKRTC
 
@@ -27,14 +28,17 @@ class RoomViewController: UIViewController {
     /// The room, once joined.
     private var room: (any Room)?
 
-    /// Everyone else, in join order; the remote tile shows the first of them.
-    private var remoteParticipants: [any RemoteParticipant] = []
+    /// Whoever the remote tile shows: the first of `room.participants`, which is in join order.
+    private var shownParticipant: (any RemoteParticipant)?
 
     /// Whoever speaks now gets the blue border.
     private var activeSpeakerId: String?
 
-    /// `VideoSDK.me` outlives the room, so its listeners are removed on leave.
-    private var meListeners: [EventListener] = []
+    /// `VideoSDK.me` outlives the room, so these watches are cancelled on leave.
+    private var watches: [AnyCancellable] = []
+
+    /// The shown remote participant's camera and mic; replacing it cancels the last one.
+    private var remoteWatch: AnyCancellable?
 
     private var joinStarted = false
 
@@ -46,7 +50,7 @@ class RoomViewController: UIViewController {
         isModalInPresentation = true
 
         // A host removing you leaves too.
-        meListeners.append(VideoSDK.me.on(.roomLeft) { [weak self] _ in self?.leaveRoom() })
+        watches.append(VideoSDK.me.roomLeft.publisher.sink { [weak self] _ in self?.leaveRoom() })
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -92,54 +96,41 @@ class RoomViewController: UIViewController {
         Utils.loaderDismiss(viewControler: self)
 
         // Step 4: Show the participants
-        // Listeners added after the join also get everyone already in the room.
+        // A field's publisher hands over its value now, then each change.
         showLocalParticipant()
-        room.on(.participantJoined) { [weak self] participant in
-            self?.addRemoteParticipant(participant)
-        }
-        room.on(.participantLeft) { [weak self] event in
-            self?.removeRemoteParticipant(id: event.participant.id)
-        }
-        room.on(.activeSpeakerChanged) { [weak self] speaker in
+        watches.append(room.participants.publisher.sink { [weak self] participants in
+            self?.showRemoteParticipant(participants.first)
+        })
+        watches.append(room.activeSpeaker.publisher.sink { [weak self] speaker in
             self?.activeSpeakerId = speaker?.id
             self?.updateLocalTile()
             self?.updateRemoteTile()
-        }
+        })
     }
 
     private func showLocalParticipant() {
         let me = VideoSDK.me
         me.attach(localParticipantVideoView)
-        updateLocalTile()
-        meListeners.append(me.on(.mediaChanged) { [weak self] _ in self?.updateLocalTile() })
+        watches.append(me.camera.publisher.merge(with: me.mic.publisher).sink { [weak self] _ in
+            self?.updateLocalTile()
+        })
     }
 
     // The one remote tile shows the first remote participant to join, then the next once they
     // leave. Everyone is still heard: autoSubscribe receives every mic.
-    private func addRemoteParticipant(_ participant: any RemoteParticipant) {
-        remoteParticipants.append(participant)
-        if remoteParticipants.count == 1 {
-            showRemoteParticipant(participant)
-        }
-    }
-
-    private func removeRemoteParticipant(id: String) {
-        let wasShown = remoteParticipants.first?.id == id
-        remoteParticipants.removeAll { $0.id == id }
-        guard wasShown else { return }
-        if let next = remoteParticipants.first {
-            showRemoteParticipant(next)
-        } else {
+    private func showRemoteParticipant(_ participant: (any RemoteParticipant)?) {
+        guard participant?.id != shownParticipant?.id else { return }
+        shownParticipant = participant
+        remoteWatch = nil
+        guard let participant else {
             remoteParticipantViewContainer.isHidden = true
+            return
         }
-    }
-
-    // Their listener ends by itself when they leave.
-    private func showRemoteParticipant(_ participant: any RemoteParticipant) {
         remoteParticipantViewContainer.isHidden = false
         participant.attach(remoteParticipantVideoView)
-        updateRemoteTile()
-        participant.on(.mediaChanged) { [weak self] _ in self?.updateRemoteTile() }
+        remoteWatch = participant.camera.publisher.merge(with: participant.mic.publisher).sink { [weak self] _ in
+            self?.updateRemoteTile()
+        }
     }
 
     private func updateLocalTile() {
@@ -148,7 +139,7 @@ class RoomViewController: UIViewController {
     }
 
     private func updateRemoteTile() {
-        guard let participant = remoteParticipants.first else { return }
+        guard let participant = shownParticipant else { return }
         updateTile(remoteParticipantViewContainer, remoteParticipantVideoView, lblRemoteParticipantNoMedia,
                    for: participant)
     }
@@ -158,11 +149,11 @@ class RoomViewController: UIViewController {
     private func updateTile(_ container: UIView, _ videoView: UIView, _ noMediaLabel: UILabel,
                             for participant: any Participant) {
         // Paused or frozen video stays up: hiding a remote view stops its video.
-        let cameraOn = ![.off, .muted].contains(participant.getMediaState(.camera))
+        let cameraOn = ![.off, .muted].contains(participant.camera.value)
         videoView.isHidden = !cameraOn
         noMediaLabel.isHidden = cameraOn
 
-        let micOn = ![.off, .muted].contains(participant.getMediaState(.microphone))
+        let micOn = ![.off, .muted].contains(participant.mic.value)
         container.layer.borderWidth = 4.0
         if participant.id == activeSpeakerId {
             container.layer.borderColor = UIColor.blue.cgColor
@@ -189,7 +180,7 @@ class RoomViewController: UIViewController {
     private func toggleMic() async {
         let me = VideoSDK.me
         do {
-            try await me.setMic(on: me.getMediaState(.microphone) != .live)
+            try await me.setMic(on: me.mic.value != .live)
         } catch {
             showAlert(title: "Could not change the mic", message: "Error code: \(error.code.rawValue)")
         }
@@ -198,7 +189,7 @@ class RoomViewController: UIViewController {
     private func toggleCamera() async {
         let me = VideoSDK.me
         do {
-            try await me.setCamera(on: me.getMediaState(.camera) != .live)
+            try await me.setCamera(on: me.camera.value != .live)
         } catch {
             showAlert(title: "Could not change the camera", message: "Error code: \(error.code.rawValue)")
         }
@@ -206,21 +197,21 @@ class RoomViewController: UIViewController {
 
     // Step 6: Leave the room
     private func leaveRoom() {
-        // Buttons off and `me` no longer listening, so nothing can run this a second time.
+        // Buttons off and nothing watched any more, so nothing can run this a second time.
         [btnLeave, btnToggleMic, btnToggleVideo].forEach { $0.isEnabled = false }
-        meListeners.forEach { $0.remove() }
-        meListeners = []
+        watches = []
+        remoteWatch = nil
 
         Task {
             if let room {
                 // leave() also turns off the camera, mic and everything else the call opened.
                 await room.leave()
             } else {
-                // The join failed: turn off what Step 2 turned on, and release the mic so its
-                // indicator goes out.
+                // The join failed: turn off what Step 2 turned on. Off releases the camera and mic,
+                // so their indicator goes out.
                 let me = VideoSDK.me
                 _ = try? await me.setCamera(on: false)
-                _ = try? await me.setMic(on: false, options: MicrophoneOptions(releaseOnMute: true))
+                _ = try? await me.setMic(on: false)
             }
             // From the presenter, so an open alert can't keep this screen up
             presentingViewController?.dismiss(animated: true)

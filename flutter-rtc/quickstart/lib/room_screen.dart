@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamSubscription, unawaited;
 import 'package:flutter/material.dart';
 import 'package:videosdk/videosdk.dart';
 import './room_controls.dart';
@@ -18,10 +18,8 @@ class RoomScreen extends StatefulWidget {
 class _RoomScreenState extends State<RoomScreen> {
   // You, from app start: your camera, mic and joining are on VideoSDK.me
   final LocalParticipant _me = VideoSDK.me;
-  final List<EventListener> _listeners = [];
+  StreamSubscription<RoomLeftEvent>? _roomLeft;
   Room? _room;
-
-  Map<String, Participant> participants = {};
 
   @override
   void initState() {
@@ -75,32 +73,46 @@ class _RoomScreenState extends State<RoomScreen> {
     // The screen closed while joining: leave right away
     if (!mounted) return leaveRoom();
 
-    setState(() => participants[_me.id] = _me);
-    showParticipants(room);
+    // In the room now, so build the grid of Step 4
+    setState(() {});
     // The room ended for you, such as a host removing you: close the screen, which leaves
-    _listeners.add(_me.on<RoomLeftEvent>((_) => Navigator.maybePop(context)));
+    _roomLeft = _me.roomLeft.listen((_) {
+      if (mounted) Navigator.maybePop(context);
+    });
   }
 
   // Step 4: Show the participants
-  void showParticipants(Room room) {
-    _listeners.addAll([
-      // Added after join, this also gets everyone already in the room
-      room.on<ParticipantJoinedEvent>((event) {
-        final participant = event.participant;
-        setState(() => participants[participant.id] = participant);
-      }),
-      room.on<ParticipantLeftEvent>((event) {
-        setState(() => participants.remove(event.participant.id));
-      }),
-    ]);
+  Widget showParticipants() {
+    final room = _room;
+    if (room == null) return const SizedBox();
+    // room.participants is everyone but you, kept current; this rebuilds on each join and leave
+    return ValueListenableBuilder<List<RemoteParticipant>>(
+      valueListenable: room.participants,
+      builder: (context, others, _) {
+        final participants = <Participant>[_me, ...others];
+        return GridView.builder(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            mainAxisExtent: 300,
+          ),
+          itemBuilder: (context, index) {
+            final participant = participants[index];
+            // A new object for someone who rejoins gets a new tile
+            return ParticipantTile(
+                key: ObjectKey(participant), participant: participant);
+          },
+          itemCount: participants.length,
+        );
+      },
+    );
   }
 
   // Step 5: Toggle the mic and camera
   // A mic turned off reads muted or off, so only live counts as on
-  bool get _micOn =>
-      _me.getMediaState(source: TrackSource.microphone) == MediaState.live;
-  bool get _cameraOn =>
-      _me.getMediaState(source: TrackSource.camera) == MediaState.live;
+  bool get _micOn => _me.mic.value == MediaState.live;
+  bool get _cameraOn => _me.camera.value == MediaState.live;
 
   Future<void> toggleMic() async {
     try {
@@ -129,11 +141,7 @@ class _RoomScreenState extends State<RoomScreen> {
       await _me.setCamera(false);
     } on VideoSDKException catch (_) {}
     try {
-      // releaseOnMute closes the mic instead of only muting it
-      await _me.setMic(
-        false,
-        options: const MicrophoneOptions(releaseOnMute: true),
-      );
+      await _me.setMic(false);
     } on VideoSDKException catch (_) {}
   }
 
@@ -144,10 +152,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
-    // Listeners on VideoSDK.me outlive the room, so remove them all
-    for (final listener in _listeners) {
-      listener.remove();
-    }
+    // Streams on VideoSDK.me outlive the room, so cancel it
+    unawaited(_roomLeft?.cancel());
     // Closing the screen, by Leave, back or the room ending, leaves the room
     unawaited(leaveRoom());
     super.dispose();
@@ -168,21 +174,7 @@ class _RoomScreenState extends State<RoomScreen> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(8.0),
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    mainAxisExtent: 300,
-                  ),
-                  itemBuilder: (context, index) {
-                    final participant = participants.values.elementAt(index);
-                    // A new object for someone who rejoins gets a new tile
-                    return ParticipantTile(
-                        key: ObjectKey(participant), participant: participant);
-                  },
-                  itemCount: participants.length,
-                ),
+                child: showParticipants(),
               ),
             ),
             RoomControls(

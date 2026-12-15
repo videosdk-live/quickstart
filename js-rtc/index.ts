@@ -1,12 +1,7 @@
 import {
-  LocalEvent,
   MediaState,
-  ParticipantEvent,
-  RoomEvent,
-  TrackSource,
   VideoSDK,
   VideoSDKError,
-  type EventListener,
   type Participant,
   type Room,
 } from "@videosdk.live/js-sdk";
@@ -29,8 +24,10 @@ const textDiv = document.getElementById("textDiv") as HTMLDivElement;
 // you, from page load and across every room
 const me = VideoSDK.me;
 let room: Room | null = null;
-// listeners on you outlive the room, so they are removed when the room closes
-let myListeners: EventListener[] = [];
+// watches on you outlive the room, so they are stopped when the room closes
+let myWatches: (() => void)[] = [];
+// each tile's camera watch, by participant id
+const tiles = new Map<string, () => void>();
 
 // SDK calls reject with a VideoSDKError, whose code says what went wrong
 function errorText(text: string, error: unknown): string {
@@ -103,26 +100,36 @@ async function joinRoom(roomId: string): Promise<void> {
   setControlsEnabled(true);
 
   // Your leave, a host removing you, or the room ending: close the room once you are out
-  myListeners = [me.on(LocalEvent.RoomLeft, () => closeRoom())];
+  myWatches = [me.roomLeft.subscribe(() => closeRoom())];
 
   // Step 4: Show the participants
-  // You first; a listener added after join also gets everyone already here
-  myListeners.push(addTile(me));
-  room.on(RoomEvent.ParticipantJoined, (event) => addTile(event.participant));
-  // the SDK releases their video and listeners when they leave, so only the tile goes
-  room.on(RoomEvent.ParticipantLeft, (event) => {
-    document.getElementById(`f-${event.participant.id}`)?.remove();
-  });
+  // You first, then room.participants: everyone else, the whole list again on each join or leave
+  showTiles(room.participants.value);
+  myWatches.push(room.participants.subscribe(showTiles));
+}
+
+// a tile for each new participant; the tiles of those who left go, with their watch
+function showTiles(others: readonly Participant[]): void {
+  const shown = [me, ...others];
+  for (const [id, stop] of tiles) {
+    if (shown.some((participant) => participant.id === id)) continue;
+    stop();
+    tiles.delete(id);
+    document.getElementById(`f-${id}`)?.remove();
+  }
+  for (const participant of shown) {
+    if (!tiles.has(participant.id)) tiles.set(participant.id, addTile(participant));
+  }
 }
 
 // creating a tile: the participant's camera, with their name below
-function addTile(participant: Participant): EventListener {
+function addTile(participant: Participant): () => void {
   const tile = document.createElement("div");
   tile.id = `f-${participant.id}`;
   const video = document.createElement("video");
   video.width = 300;
   const name = document.createElement("div");
-  name.textContent = `Name : ${participant.name}`;
+  name.textContent = `Name : ${participant.name.value}`;
   tile.append(video, name);
   videoContainer.append(tile);
 
@@ -131,18 +138,17 @@ function addTile(participant: Participant): EventListener {
 
   // hide the video only while the camera is off or muted; paused or frozen keep it showing, as
   // hiding their video stops it
-  const updateVideo = () => {
-    const camera = participant.getMediaState(TrackSource.CAMERA);
+  const updateVideo = (camera: MediaState) => {
     video.hidden = camera === MediaState.OFF || camera === MediaState.MUTED;
   };
-  updateVideo();
-  return participant.on(ParticipantEvent.MediaChanged, updateVideo);
+  updateVideo(participant.camera.value);
+  return participant.camera.subscribe(updateVideo);
 }
 
 // Step 5: Toggle the mic and camera
 // Only live counts as on, so a muted or frozen mic or camera turns back on
 toggleMicButton.addEventListener("click", async () => {
-  const micOn = me.getMediaState(TrackSource.MICROPHONE) === MediaState.LIVE;
+  const micOn = me.mic.value === MediaState.LIVE;
   try {
     await me.setMic(!micOn);
   } catch (error) {
@@ -151,7 +157,7 @@ toggleMicButton.addEventListener("click", async () => {
 });
 
 toggleWebCamButton.addEventListener("click", async () => {
-  const cameraOn = me.getMediaState(TrackSource.CAMERA) === MediaState.LIVE;
+  const cameraOn = me.camera.value === MediaState.LIVE;
   try {
     await me.setCamera(!cameraOn);
   } catch (error) {
@@ -160,7 +166,7 @@ toggleWebCamButton.addEventListener("click", async () => {
 });
 
 // Step 6: Leave the room
-// leave() also turns off the camera, mic and everything else the call opened; RoomLeft then
+// leave() also turns off the camera, mic and everything else the call opened; me.roomLeft then
 // closes the room
 leaveButton.addEventListener("click", async () => {
   setControlsEnabled(false);
@@ -169,14 +175,15 @@ leaveButton.addEventListener("click", async () => {
 
 function closeRoom(): void {
   setControlsEnabled(false);
-  for (const listener of myListeners) listener.remove();
+  for (const stop of [...myWatches, ...tiles.values()]) stop();
+  tiles.clear();
   textDiv.textContent = "";
   videoContainer.replaceChildren();
   showJoinScreen();
 }
 
-// A failed join has no room to leave, so turn off what Step 2 turned on; each has its own try
-// so a camera failure cannot keep the mic on
+// A failed join has no room to leave, so turn off what Step 2 turned on;
+// each has its own try so a camera failure cannot keep the mic on
 async function turnOffMedia(): Promise<void> {
   try {
     await me.setCamera(false);
@@ -184,8 +191,7 @@ async function turnOffMedia(): Promise<void> {
     textDiv.textContent = errorText("Could not turn off the camera", error);
   }
   try {
-    // releaseOnMute closes the mic instead of keeping it open and muted
-    await me.setMic(false, { releaseOnMute: true });
+    await me.setMic(false);
   } catch (error) {
     textDiv.textContent = errorText("Could not turn off the mic", error);
   }

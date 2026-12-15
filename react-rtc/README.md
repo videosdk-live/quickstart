@@ -160,17 +160,17 @@ const onClickEnd = () => {
 By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins.
 
 ```js
-function onRoomJoined() {
-  // This event will be emitted when a localParticipant(you) successfully joined the room.
-  console.log("onRoomJoined");
-}
 function onRoomLeft() {
   // This event will be emitted when a localParticipant(you) left the room.
   console.log("onRoomLeft");
 }
 
-const { me } = useMe({ onRoomJoined });
 const { id, room, participants } = useRoom({ onRoomLeft });
+
+useEffect(() => {
+  // There is no onRoomJoined: you have joined once `room` is no longer null.
+  if (room) console.log("joined", id);
+}, [room]);
 ```
 
 <br/>

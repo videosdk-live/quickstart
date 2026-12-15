@@ -63,8 +63,7 @@ export function RoomView(props) {
     await setCamera(false).catch((error) =>
       console.error("Failed to turn off webcam", error.code)
     );
-    // releaseOnMute closes the mic instead of only muting it.
-    await setMic(false, { releaseOnMute: true }).catch((error) =>
+    await setMic(false).catch((error) =>
       console.error("Failed to turn off mic", error.code)
     );
   };

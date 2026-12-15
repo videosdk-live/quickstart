@@ -12,22 +12,16 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import live.videosdk.rtc.android.MediaState
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.ParticipantEvent
-import live.videosdk.rtc.android.TrackSource
-import live.videosdk.rtc.android.VideoSDKVideoView
-import live.videosdk.rtc.android.on
+import live.videosdk.client.MediaState
+import live.videosdk.client.Participant
+import live.videosdk.client.VideoSDKVideoView
 
 @Composable
 fun ParticipantsGrid(participants: List<Participant>, modifier: Modifier = Modifier) {
@@ -46,17 +40,9 @@ fun ParticipantsGrid(participants: List<Participant>, modifier: Modifier = Modif
 
 @Composable
 fun ParticipantVideoView(participant: Participant) {
-    var cameraOn by remember(participant) {
-        mutableStateOf(participant.getMediaState(TrackSource.CAMERA).showsVideo())
-    }
-
-    // One listener per tile: follows the participant's camera on/off.
-    DisposableEffect(participant) {
-        val listener = participant.on<ParticipantEvent.MediaChanged> { event ->
-            if (event.source == TrackSource.CAMERA) cameraOn = event.state.showsVideo()
-        }
-        onDispose { listener.remove() }
-    }
+    // The tile follows the participant's camera and name as they change.
+    val camera by participant.camera.collectAsState()
+    val name by participant.name.collectAsState()
 
     Box(
         modifier = Modifier
@@ -72,7 +58,7 @@ fun ParticipantVideoView(participant: Participant) {
             modifier = Modifier.fillMaxSize()
         )
 
-        if (!cameraOn) {
+        if (!camera.showsVideo()) {
             // Covers the video view, which may still hold the last frame
             Box(
                 modifier = Modifier.fillMaxSize().background(Color.DarkGray),
@@ -83,7 +69,7 @@ fun ParticipantVideoView(participant: Participant) {
         }
 
         Text(
-            text = participant.name,
+            text = name,
             color = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

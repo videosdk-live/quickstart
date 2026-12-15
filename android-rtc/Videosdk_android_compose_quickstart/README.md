@@ -75,7 +75,7 @@ Add the following permissions to `app/src/main/AndroidManifest.xml`.
 Initialize the SDK once, for example in `Application.onCreate()`.
 
 ```kotlin
-VideoSDK.initialize(applicationContext)
+VideoSDK.initialize(logLevel = LogLevel.DEBUG)
 ```
 
 <br/>
@@ -162,42 +162,53 @@ room.end()
 
 ## [Listen for Room Events](https://docs.videosdk.live/android/api/sdk-reference/meeting-class/meeting-event-listener-class)
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins. Callbacks arrive on the main thread.
+The room and its people are fields (`StateFlow`) and streams (`Flow`): read a field now with `.value`, or collect it and follow every change. Collect them in a coroutine scope, such as `viewModelScope`.
 
 ```kotlin
-VideoSDK.me.on<LocalEvent.RoomJoined> { event ->
-    // This event will be emitted when a localParticipant(you) successfully joined the room.
+VideoSDK.me.room.collect { room ->
+    // The room you are in once you join; null after you leave.
 }
 
-VideoSDK.me.on<LocalEvent.RoomLeft> { event ->
-    // This event will be emitted when a localParticipant(you) left the room, or a host removed you.
+VideoSDK.me.roomLeft.collect { event ->
+    // This will be emitted when a localParticipant(you) left the room, or a host removed you: event.reason.
 }
 
-room.on<RoomEvent.ParticipantJoined> { event ->
-    // This event will be emitted when a new participant joined the room: event.participant.
+room.participants.collect { participants ->
+    // Everyone else in the room, in join order; a new list each time someone joins or leaves.
 }
 
-room.on<RoomEvent.ParticipantLeft> { event ->
-    // This event will be emitted when a joined participant left the room: event.participant, event.reason.
+room.participantJoined.collect { event ->
+    // This will be emitted when a new participant joined the room: event.participant.
 }
 
-room.on<RoomEvent.Error> { event ->
-    // This event will be emitted when the room reports an error: event.error.code.
+room.participantLeft.collect { event ->
+    // This will be emitted when a joined participant left the room: event.participant, event.reason.
+}
+
+VideoSDK.errors.collect { event ->
+    // This will be emitted for every failure with no call to throw from, such as the room's own: event.error.code.
 }
 ```
 
-A listener added after the join also gets everyone already in the room. Listeners on `VideoSDK.me` outlive the room, so remove them with the `remove()` of the listener that `on` returns.
+`VideoSDK.me` and `VideoSDK.errors` outlive the room, so collect them once, for example in your `ViewModel`.
 
 <br/>
 
 ## [Listen for Media Events](https://docs.videosdk.live/android/api/sdk-reference/participant-class/participant-event-listener-class)
 
-Each participant, you included, delivers its own media events.
+Each participant, you included, has its camera and mic as fields.
 
 ```kotlin
-participant.on<ParticipantEvent.MediaChanged> { event ->
-    // This event will be triggered whenever a participant's camera, mic or screen share changes: event.source, event.state.
+participant.camera.collect { state ->
+    // The participant's camera: MediaState.LIVE, OFF, MUTED, FROZEN or PAUSED.
 }
+
+participant.mic.collect { state ->
+    // The participant's mic, the same way.
+}
+
+// In Compose
+val camera by participant.camera.collectAsState()
 ```
 
 Show a participant's camera with `participant.attach(videoView)` on a `VideoSDKVideoView`, and `participant.detach(videoView)` when the view goes away.

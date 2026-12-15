@@ -158,42 +158,51 @@ try await room.end()
 
 ## Listen for Room Events
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins. Callbacks arrive on the main actor.
+The room's state keeps itself current: read a field's `.value`, or watch its `publisher`, which hands over the value now and then each change. Events that mark a moment are streams, collected with `publisher` and `sink` or `for await` over `values`. Both arrive on the main thread.
 
 ```swift
-VideoSDK.me.on(.roomJoined) { event in
-    // This event will be emitted when a localParticipant(you) successfully joined the room.
-}
+var watches: [AnyCancellable] = []
 
-VideoSDK.me.on(.roomLeft) { event in
-    // This event will be emitted when a localParticipant(you) left the room, or a host removed you.
-}
+// The room you are in: nil before the join, and again once you leave, a host removes you or the room ends.
+VideoSDK.me.room.value
 
-room.on(.participantJoined) { participant in
+// Everyone else in the room, kept current, including those already there when you joined.
+watches.append(room.participants.publisher.sink { participants in
+    // Redraw the participant tiles.
+})
+
+watches.append(VideoSDK.me.roomLeft.publisher.sink { event in
+    // This event will be emitted when a localParticipant(you) left the room, or a host removed you: event.reason.
+})
+
+watches.append(room.participantJoined.publisher.sink { participant in
     // This event will be emitted when a new participant joined the room.
-}
+})
 
-room.on(.participantLeft) { event in
+watches.append(room.participantLeft.publisher.sink { event in
     // This event will be emitted when a joined participant left the room: event.participant, event.reason.
-}
+})
 
-room.on(.error) { event in
-    // This event will be emitted when the room reports an error: event.error.code.
-}
+watches.append(VideoSDK.errors.publisher.sink { event in
+    // This event will be emitted for every failure with no call to throw from, the room's included: event.error.code.
+})
 ```
 
-A listener added after the join also gets everyone already in the room. Listeners on `VideoSDK.me` outlive the room, so remove them with the `remove()` of the listener that `on` returns.
+A watch lasts until its `AnyCancellable` is released. Fields and streams on `VideoSDK.me` and `VideoSDK.errors` outlive the room, so release those watches when you leave.
 
 <br/>
 
 ## Listen for Media Events
 
-Each participant, you included, delivers its own media events.
+Each participant, you included, has its own media fields: `camera`, `mic` and `screen`, each `.off`, `.live`, `.muted`, `.frozen` or `.paused`.
 
 ```swift
-participant.on(.mediaChanged) { event in
-    // This event will be triggered whenever a participant's camera, mic or screen share changes: event.source, event.state.
-}
+watches.append(participant.camera.publisher.sink { state in
+    // This will be triggered whenever the participant's camera changes.
+})
+
+// Or read it once
+participant.mic.value
 ```
 
 Show a participant's camera with `participant.attach(videoView)` on any `UIView`.

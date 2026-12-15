@@ -170,22 +170,22 @@ const onPressEnd = () => {
 
 <br/>
 
-## [Room Event callbacks](https://docs.videosdk.live/react-native/api/sdk-reference/use-meeting/events)
+## [Room State](https://docs.videosdk.live/react-native/api/sdk-reference/use-meeting/events)
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins.
+The hooks re-render your component whenever the room changes, so read the state instead of listening for events. `room` is `null` until you join and again after you leave, and `participants` holds everyone else in the room.
 
 ```js
-function onRoomJoined() {
-  // This event will be emitted when a localParticipant(you) successfully joined the room.
-  console.log("onRoomJoined");
-}
-function onRoomLeft() {
-  // This event will be emitted when a localParticipant(you) left the room.
-  console.log("onRoomLeft");
+function onRoomLeft({ reason }) {
+  // Runs once when you leave the room, with why, such as "remove-peer" when a host removed you.
+  console.log("onRoomLeft", reason);
 }
 
-const { me } = useMe({ onRoomJoined });
 const { id, room, participants } = useRoom({ onRoomLeft });
+
+useEffect(() => {
+  // You have joined the room once room is set.
+  if (room) console.log("joined", id);
+}, [room]);
 ```
 
 <br/>

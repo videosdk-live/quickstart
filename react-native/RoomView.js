@@ -90,8 +90,7 @@ function Controls() {
     await setCamera(false).catch(error =>
       showError('Failed to turn off the camera', error),
     );
-    // releaseOnMute closes the mic instead of only muting it.
-    await setMic(false, { releaseOnMute: true }).catch(error =>
+    await setMic(false).catch(error =>
       showError('Failed to turn off the mic', error),
     );
   };

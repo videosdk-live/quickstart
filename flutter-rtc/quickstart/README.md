@@ -226,42 +226,52 @@ These actions return a `Future` that throws a `VideoSDKException` when the actio
 
 ## [Listen for Room Events](https://docs.videosdk.live/flutter/api/sdk-reference/room-class/events)
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins.
+The room's state keeps itself current: read a field's `.value`, or rebuild on each change with a `ValueListenableBuilder`. Events that mark a moment are streams.
 
 ```dart
-VideoSDK.me.on<RoomJoinedEvent>((event) {
-  // This event will be emitted when a localParticipant(you) successfully joined the room.
+// The room you are in: null before the join, and again once you leave, a host removes you or the room ends.
+VideoSDK.me.room.value;
+
+// Everyone else in the room, kept current, including those already there when you joined.
+ValueListenableBuilder<List<RemoteParticipant>>(
+  valueListenable: room.participants,
+  builder: (context, participants, _) => Text("${participants.length} others"),
+);
+
+VideoSDK.me.roomLeft.listen((event) {
+  // This event will be emitted when a localParticipant(you) left the room, or a host removed you: event.reason.
 });
 
-VideoSDK.me.on<RoomLeftEvent>((event) {
-  // This event will be emitted when a localParticipant(you) left the room, or a host removed you.
-});
-
-room.on<ParticipantJoinedEvent>((event) {
+room.participantJoined.listen((event) {
   // This event will be emitted when a new participant joined the room: event.participant.
 });
 
-room.on<ParticipantLeftEvent>((event) {
+room.participantLeft.listen((event) {
   // This event will be emitted when a joined participant left the room: event.participant, event.reason.
 });
 
-room.on<RoomErrorEvent>((event) {
-  // This event will be emitted when the room reports an error: event.error.code.
+VideoSDK.errors.listen((event) {
+  // This event will be emitted for every failure with no call to throw from, the room's included: event.error.code.
 });
 ```
 
-A listener added after the join also gets everyone already in the room. Listeners on `VideoSDK.me` outlive the room, so remove them with the `EventListener` that `on` returns.
+Streams on `VideoSDK.me` and `VideoSDK.errors` outlive the room, so cancel the `StreamSubscription` that `listen` returns.
 
 <br/>
 
 ## [Listen for Media Events](https://docs.videosdk.live/flutter/api/sdk-reference/participant-class/events)
 
-Each participant, you included, delivers its own media events.
+Each participant, you included, has its own media fields: `camera`, `mic` and `screen`, each off, live, muted, frozen or paused.
 
 ```dart
-participant.on<MediaChangedEvent>((event) {
-  // This event will be triggered whenever a participant's camera, mic or screen share changes: event.source, event.state.
-});
+ValueListenableBuilder<MediaState>(
+  valueListenable: participant.camera,
+  // Rebuilds whenever the participant's camera changes
+  builder: (context, camera, _) => Text(camera.name),
+);
+
+// Or read it once
+participant.mic.value;
 ```
 
 Show a participant's camera with `VideoView(participant: participant)`.
