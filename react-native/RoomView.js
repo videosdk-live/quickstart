@@ -34,25 +34,13 @@ function Controls() {
   const { room, join, leave } = useRoom();
 
   const handleJoin = async () => {
-    // Step 2: Turn on the camera and mic
     await requestPermissions([Permission.CAMERA, Permission.MICROPHONE]);
-    try {
-      await setCamera(true);
-    } catch (error) {
-      showError('Failed to turn on the camera', error);
-    }
-    try {
-      await setMic(true);
-    } catch (error) {
-      showError('Failed to turn on the mic', error);
-    }
 
     // Step 3: Join the room
     try {
       await join();
     } catch (error) {
       showError('Failed to join room', error);
-      await turnOffCameraAndMic();
     }
   };
 
@@ -75,19 +63,6 @@ function Controls() {
 
   // Step 6: Leave the room
   const handleLeave = () => leave();
-
-  const turnOffCameraAndMic = async () => {
-    try {
-      await setCamera(false);
-    } catch (error) {
-      showError('Failed to turn off the camera', error);
-    }
-    try {
-      await setMic(false);
-    } catch (error) {
-      showError('Failed to turn off the mic', error);
-    }
-  };
 
   return (
     <View

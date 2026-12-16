@@ -25,6 +25,8 @@ function AppContent() {
         roomId={roomId}
         token={token}
         name="Test User"
+        cameraEnabled
+        micEnabled
         roomOptions={{ autoSubscribe: true }}
       >
         <RoomView />
