@@ -2,24 +2,42 @@ import 'package:flutter/material.dart';
 import 'api_service.dart';
 import 'room_screen.dart';
 
-class JoinScreen extends StatelessWidget {
+class JoinScreen extends StatefulWidget {
+  const JoinScreen({super.key});
+
+  @override
+  State<JoinScreen> createState() => _JoinScreenState();
+}
+
+class _JoinScreenState extends State<JoinScreen> {
   final _roomIdController = TextEditingController();
 
-  JoinScreen({super.key});
+  @override
+  void dispose() {
+    _roomIdController.dispose();
+    super.dispose();
+  }
 
   void onCreateButtonPressed(BuildContext context) async {
     // call api to create room and then navigate to RoomScreen with roomId,token
-    await ApiService.createRoom(token).then((roomId) {
+    final String roomId;
+    try {
+      roomId = await ApiService.createRoom(token);
+    } catch (error) {
       if (!context.mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => RoomScreen(
-            roomId: roomId,
-            token: token,
-          ),
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Could not create a room: $error")));
+      return;
+    }
+    if (!context.mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => RoomScreen(
+          roomId: roomId,
+          token: token,
         ),
-      );
-    });
+      ),
+    );
   }
 
   void onJoinButtonPressed(BuildContext context) {
