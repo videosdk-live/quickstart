@@ -74,7 +74,7 @@ npm run ios
 - `Room` - A Room represents Real time audio and video communication.
 - `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
 - `Participant` - Participant represents someone who is attending the room's session, `me` (from `useMe`) represents self (You), for this self, other participants are `remote participants`.
-- `Media` - A participant's camera and mic, each with a state such as `"live"` or `"off"`. `VideoView` shows a participant's camera.
+- `Media` - A participant's `cameras` and `microphones`, one entry per device, each with `on` (is it on?) and `state` (such as `"live"` or `"muted"`). `VideoView` shows a participant's camera.
 
 <br/>
 
@@ -129,11 +129,14 @@ const onPress = async () => {
 ## [Enable/Disable Local Webcam](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/handling-media/on-off-camera)
 
 ```js
-const { camera, setCamera } = useMe();
+const { cameras, setCamera } = useMe();
 
-const onPress = () => {
-  // Enable/Disable Webcam in Room
-  setCamera(camera !== "live");
+const onPress = async () => {
+  try {
+    await setCamera(!cameras.some((camera) => camera.on));
+  } catch (error) {
+    console.error(error.code);
+  }
 };
 ```
 
@@ -142,11 +145,14 @@ const onPress = () => {
 ## [Mute/Unmute Local Audio](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/handling-media/mute-unmute-mic)
 
 ```js
-const { mic, setMic } = useMe();
+const { microphones, setMic } = useMe();
 
-const onPress = () => {
-  // Enable/Disable Mic in Room
-  setMic(mic !== "live");
+const onPress = async () => {
+  try {
+    await setMic(!microphones.some((microphone) => microphone.on));
+  } catch (error) {
+    console.error(error.code);
+  }
 };
 ```
 

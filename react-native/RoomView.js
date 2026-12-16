@@ -1,17 +1,22 @@
-import { useRef } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { useRoom, useMe, useDevices } from '@videosdk.live/react-native-sdk';
+import {
+  useRoom,
+  useMe,
+  useDevices,
+  Permission,
+} from '@videosdk.live/react-native-sdk';
 import { ParticipantList } from './ParticipantView';
 
-// SDK calls reject with a VideoSDKError; log its code.
 const showError = (message, error) => console.error(message, error.code);
 
-const Button = ({ onPress, buttonText, backgroundColor }) => {
+const Button = ({ onPress, buttonText, backgroundColor, disabled }) => {
   return (
     <TouchableOpacity
       onPress={onPress}
+      disabled={disabled}
       style={{
         backgroundColor: backgroundColor,
+        opacity: disabled ? 0.4 : 1,
         justifyContent: 'center',
         alignItems: 'center',
         padding: 12,
@@ -25,74 +30,63 @@ const Button = ({ onPress, buttonText, backgroundColor }) => {
 
 function Controls() {
   const { requestPermissions } = useDevices();
-  const { camera, mic, setCamera, setMic } = useMe();
-  // A host removing you ends the call the same way as the Leave button.
-  const { join, leave } = useRoom({ onRoomLeft: () => handleLeave() });
-  // Set from a Join press until the leave, so neither runs twice.
-  const inRoom = useRef(false);
+  const { cameras, microphones, setCamera, setMic } = useMe();
+  const { room, join, leave } = useRoom();
 
   const handleJoin = async () => {
-    if (inRoom.current) {
-      return;
-    }
-    inRoom.current = true;
-
     // Step 2: Turn on the camera and mic
-    // setCamera and setMic never ask for permissions, so ask first.
-    await requestPermissions(['camera', 'microphone']);
-    // Each on its own, so a blocked camera or mic never stops the join.
-    await setCamera(true).catch(error =>
-      showError('Failed to turn on the camera', error),
-    );
-    await setMic(true).catch(error =>
-      showError('Failed to turn on the mic', error),
-    );
+    await requestPermissions([Permission.CAMERA, Permission.MICROPHONE]);
+    try {
+      await setCamera(true);
+    } catch (error) {
+      showError('Failed to turn on the camera', error);
+    }
+    try {
+      await setMic(true);
+    } catch (error) {
+      showError('Failed to turn on the mic', error);
+    }
 
     // Step 3: Join the room
     try {
       await join();
     } catch (error) {
       showError('Failed to join room', error);
-      inRoom.current = false;
-      turnOffCameraAndMic();
-      return;
-    }
-    // Leave was pressed while joining: leave now that there is a room.
-    if (!inRoom.current) {
-      leave();
+      await turnOffCameraAndMic();
     }
   };
 
   // Step 5: Toggle the mic and camera
-  const handleToggleWebcam = () =>
-    setCamera(camera !== 'live').catch(error =>
-      showError('Failed to toggle webcam', error),
-    );
-
-  const handleToggleMic = () =>
-    setMic(mic !== 'live').catch(error =>
-      showError('Failed to toggle mic', error),
-    );
-
-  // Step 6: Leave the room
-  // leave() also turns off the camera, mic and everything else the call opened.
-  // The Leave button and onRoomLeft both get here; leave only once.
-  const handleLeave = () => {
-    if (!inRoom.current) {
-      return;
+  const handleToggleWebcam = async () => {
+    try {
+      await setCamera(!cameras.some(camera => camera.on));
+    } catch (error) {
+      showError('Failed to toggle webcam', error);
     }
-    inRoom.current = false;
-    leave();
   };
 
-  // A failed join has no room to leave, so turn off what Step 2 turned on.
+  const handleToggleMic = async () => {
+    try {
+      await setMic(!microphones.some(microphone => microphone.on));
+    } catch (error) {
+      showError('Failed to toggle mic', error);
+    }
+  };
+
+  // Step 6: Leave the room
+  const handleLeave = () => leave();
+
   const turnOffCameraAndMic = async () => {
-    await setCamera(false).catch(error =>
-      showError('Failed to turn off the camera', error),
-    );
-    await setMic(false).catch(error =>
-      showError('Failed to turn off the mic', error),
-    );
+    try {
+      await setCamera(false);
+    } catch (error) {
+      showError('Failed to turn off the camera', error);
+    }
+    try {
+      await setMic(false);
+    } catch (error) {
+      showError('Failed to turn off the mic', error);
+    }
   };
 
   return (
@@ -107,6 +101,7 @@ function Controls() {
         onPress={handleJoin}
         buttonText={'Join'}
         backgroundColor={'#1178F8'}
+        disabled={!!room}
       />
       <Button
         onPress={handleToggleWebcam}
@@ -122,6 +117,7 @@ function Controls() {
         onPress={handleLeave}
         buttonText={'Leave'}
         backgroundColor={'#FF0000'}
+        disabled={!room}
       />
     </View>
   );
@@ -129,7 +125,6 @@ function Controls() {
 
 export function RoomView() {
   const { me } = useMe();
-  // participants is everyone else in the room, so add yourself first.
   const { id, room, participants } = useRoom();
   const everyone = room ? [me, ...participants] : [];
 

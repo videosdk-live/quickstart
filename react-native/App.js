@@ -10,7 +10,9 @@ function AppContent() {
 
   const getRoomId = async id => {
     if (!token) {
-      console.error('PLEASE PROVIDE TOKEN IN APIService.js FROM app.videosdk.live');
+      console.error(
+        'PLEASE PROVIDE TOKEN IN APIService.js FROM app.videosdk.live',
+      );
       return;
     }
     const roomId = id == null ? await createRoom({ token }) : id;
@@ -19,7 +21,6 @@ function AppContent() {
 
   return roomId ? (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F6F6FF' }}>
-      {/* join() in Controls sets this name, then joins this room with these options. */}
       <RoomProvider
         roomId={roomId}
         token={token}

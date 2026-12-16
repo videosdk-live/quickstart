@@ -3,12 +3,11 @@ import { useParticipant, VideoView } from '@videosdk.live/react-native-sdk';
 
 // Step 4: Show the participants
 export function ParticipantView({ participant }) {
-  const { camera } = useParticipant(participant);
+  const { cameras } = useParticipant(participant);
   return (
     <View style={{ height: 300, marginVertical: 8, marginHorizontal: 8 }}>
       <VideoView participant={participant} style={{ flex: 1 }} />
-      {/* Paused or frozen video stays up; only an off or muted camera shows NO MEDIA */}
-      {camera === 'off' || camera === 'muted' ? (
+      {!cameras.some(camera => camera.on) ? (
         <View
           style={{
             ...StyleSheet.absoluteFill,
