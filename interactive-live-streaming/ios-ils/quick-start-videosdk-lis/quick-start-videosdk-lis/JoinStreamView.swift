@@ -34,11 +34,13 @@ struct JoinStreamView: View {
                     // Create Room Button
                     HStack {
                         NavigationLink(
-                            destination: LiveStreamView(userName: name ?? "Deep", mode: .SEND_AND_RECV)
+                            destination: LiveStreamView(userName: name.isEmpty ? "Host" : name, token: HOST_TOKEN)
                                 .navigationBarBackButtonHidden(true)
                         ) {
                             ActionButton(title: "Create Live Stream", icon: "plus.circle.fill")
+                                .opacity(tokenAllowsPublishing(HOST_TOKEN) ? 1 : 0.6)
                         }
+                        .disabled(!tokenAllowsPublishing(HOST_TOKEN))
                         .padding(.horizontal)
                     }
 
@@ -71,21 +73,21 @@ struct JoinStreamView: View {
                             NavigationLink(destination: {
                                 if !streamId.isEmpty {
                                     LiveStreamView(streamId: streamId,
-                                              userName: name ?? "Guest",
-                                                     mode: .SEND_AND_RECV)
+                                              userName: name.isEmpty ? "Guest" : name,
+                                                     token: HOST_TOKEN)
                                         .navigationBarBackButtonHidden(true)
                                 }
                             }) {
                                 ActionButton(title: "Join As Host", icon: "person.fill")
-                                    .opacity(streamId.isEmpty ? 0.6 : 1)
+                                    .opacity(streamId.isEmpty || !tokenAllowsPublishing(HOST_TOKEN) ? 0.6 : 1)
                             }
-                            .disabled(streamId.isEmpty)
+                            .disabled(streamId.isEmpty || !tokenAllowsPublishing(HOST_TOKEN))
                             
                             NavigationLink(
                                 destination: LiveStreamView(
                                     streamId: streamId,
                                     userName: name.isEmpty ? "Guest" : name,
-                                    mode: .RECV_ONLY
+                                    token: AUDIENCE_TOKEN
                                 )
                                 .navigationBarBackButtonHidden(true)
                             ) {
