@@ -11,7 +11,7 @@ import SwiftUI
 struct ios_hlsApp: App {
     var body: some Scene {
         WindowGroup {
-            StartMeetingView()
+            StartRoomView()
         }
     }
 }

@@ -1,5 +1,5 @@
 //
-//  StartMeeting.swift
+//  StartRoomView.swift
 //  ios-hls
 //
 //  Created by Parth Asodariya on 04/12/25.
@@ -7,19 +7,37 @@
 
 import SwiftUI
 
-#warning("Provide either auth-url to start the meeting")
-let AUTH_TOKEN: String = ""
+#warning("Provide a host token and an audience token")
+/// Grant: canPublish, canSubscribe, canToggleHLS. Also creates rooms.
+let HOST_TOKEN: String = "YOUR_HOST_TOKEN"
+/// Grant: canSubscribe.
+let AUDIENCE_TOKEN: String = "YOUR_AUDIENCE_TOKEN"
 
-// MARK: - Meeting Role Enum
+/// Reads `canPublish` from the token's grant before joining; a token that cannot be read is left for `join()` to refuse.
+func tokenAllowsPublishing(_ token: String) -> Bool {
+    let parts = token.split(separator: ".")
+    guard parts.count == 3 else { return true }
+    var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+    guard let data = Data(base64Encoded: payload),
+          let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let grant = claims["grant"] as? [String: Any] else { return true }
+    return grant["canPublish"] as? Bool ?? false
+}
+
+// MARK: - Role Enum
 enum UserRole: String {
     case host = "Host"
     case viewer = "Viewer"
+
+    /// The role picks the token, and the token's grant decides what the user may do.
+    var token: String { self == .host ? HOST_TOKEN : AUDIENCE_TOKEN }
 }
 
-struct StartMeetingView: View {
+struct StartRoomView: View {
     
-    @State private var meetingId: String = ""
-    @State private var navigateToMeeting = false
+    @State private var roomId: String = ""
+    @State private var navigateToRoom = false
     @State private var selectedRole: UserRole = .host
     @State private var animateButtons = false
     @State private var isLoading = false
@@ -50,18 +68,18 @@ struct StartMeetingView: View {
                     
                     Spacer()
                     
-                    // Create Meeting Button
-                    animatedButton(title: "Create Meeting", bgColor: .blue) {
+                    animatedButton(title: "Create Room", bgColor: .blue) {
                         if (!isLoading) {
                             Task {
-                                await createMeeting()
+                                await requestNewRoom()
                             }
                         }
                     }
+                    .disabled(!tokenAllowsPublishing(HOST_TOKEN))
+                    .opacity(tokenAllowsPublishing(HOST_TOKEN) ? 1 : 0.5)
                     
-                    // Meeting ID TextField
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Enter Meeting ID")
+                        Text("Enter Room ID")
                             .font(.headline)
                             .foregroundColor(.white.opacity(0.8))
                         
@@ -70,7 +88,7 @@ struct StartMeetingView: View {
                                 .fill(Color.white)
                                 .frame(height: 55)
                             
-                            TextField("", text: $meetingId)
+                            TextField("", text: $roomId)
                                 .foregroundColor(.black)
                                 .padding(.horizontal)
                                 .textInputAutocapitalization(.never)
@@ -82,12 +100,14 @@ struct StartMeetingView: View {
                     HStack(spacing: 5) {
                         animatedButton(title: "Join as Host", bgColor: .green) {
                             selectedRole = .host
-                            navigateToMeeting = true
+                            navigateToRoom = true
                         }
+                        .disabled(!tokenAllowsPublishing(HOST_TOKEN))
+                        .opacity(tokenAllowsPublishing(HOST_TOKEN) ? 1 : 0.5)
                         
                         animatedButton(title: "Join as Viewer", bgColor: .orange) {
                             selectedRole = .viewer
-                            navigateToMeeting = true
+                            navigateToRoom = true
                         }
                     }
                     
@@ -95,21 +115,21 @@ struct StartMeetingView: View {
                 }
                 .padding()
             }
-            .navigationDestination(isPresented: $navigateToMeeting) {
-                MeetingView(meetingId: meetingId, role: selectedRole)
+            .navigationDestination(isPresented: $navigateToRoom) {
+                RoomView(roomId: roomId, role: selectedRole)
             }
         }
     }
     
-    // MARK: - API: Create Meeting
-    func createMeeting() async {
+    /// Creates a room with the host token and opens it as the host.
+    func requestNewRoom() async {
         guard let url = URL(string: "https://api.videosdk.live/v2/rooms") else { return }
         
         isLoading = true
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.addValue(AUTH_TOKEN, forHTTPHeaderField: "Authorization")
+        request.addValue(HOST_TOKEN, forHTTPHeaderField: "Authorization")
         
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
@@ -117,14 +137,14 @@ struct StartMeetingView: View {
             
             await MainActor.run {
                 if let roomId = decoded.roomID {
-                    self.meetingId = roomId
+                    self.roomId = roomId
                     self.selectedRole = .host
-                    self.navigateToMeeting = true
+                    self.navigateToRoom = true
                 }
             }
             
         } catch {
-            print("Meeting creation failed:", error)
+            print("Room creation failed:", error)
         }
         
         isLoading = false
@@ -158,5 +178,5 @@ struct StartMeetingView: View {
 }
 
 #Preview {
-    StartMeetingView()
+    StartRoomView()
 }

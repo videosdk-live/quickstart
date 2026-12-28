@@ -1,5 +1,5 @@
 //
-//  MeetingView.swift
+//  RoomView.swift
 //  ios-hls
 //
 //  Created by Parth Asodariya on 04/12/25.
@@ -9,14 +9,15 @@ import SwiftUI
 import VideoSDKRTC
 import Combine
 
-struct MeetingView: View {
+struct RoomView: View {
     
-    @StateObject private var controller: MeetingViewController
+    @StateObject private var controller: RoomViewController
     @Environment(\.dismiss) var dismiss
     
-    init(meetingId: String, role: UserRole) {
+    /// Creates the screen for a room, as a host or a viewer.
+    init(roomId: String, role: UserRole) {
         _controller = StateObject(
-            wrappedValue: MeetingViewController(meetingId: meetingId, role: role)
+            wrappedValue: RoomViewController(roomId: roomId, role: role)
         )
     }
     
@@ -35,37 +36,33 @@ struct MeetingView: View {
                 // HEADER
                 header
                 
-                if controller.role == .host {
+                if controller.grant.canPublish {
                     // HLS State
-                    Text("Current HLS State : \(controller.hlsState.rawValue)")
+                    Text("Current HLS State : \(hlsStatusText)")
                         .foregroundColor(.white)
                         .font(.headline)
-                    
+
                     // Participants Grid
                     ScrollView {
                         LazyVGrid(columns: columns) {
                             ForEach(controller.participants, id: \.id) { participant in
-                                ParticipantContainerView(
-                                    participant: participant,
-                                    controller: controller
-                                )
-                                .frame(height: 200, alignment: .center)
-                                
+                                ParticipantContainerView(participant: participant)
+                                    .frame(height: 200, alignment: .center)
                             }
                         }
                     }
-                    
+
                     Spacer()
                 } else {
-                    if ((controller.hlsState == .HLS_STARTED || controller.hlsState == .HLS_PLAYABLE) && controller.playbackURL != nil) {
+                    if let url = controller.playbackURL {
                         HLSVideoPlayer(
-                            url: URL(string: controller.playbackURL ?? "")!,
+                            url: url,
                             width: .infinity,
                             height: .infinity
                         )
                         .cornerRadius(12)
                         .padding()
-                       
+
                         Spacer()
                     } else {
                         Spacer()
@@ -77,14 +74,14 @@ struct MeetingView: View {
                         Spacer()
                     }
                 }
-                
+
                 // Host Controls
-                if controller.role == .host {
+                if controller.grant.canPublish || controller.grant.canToggleHLS {
                     hostControls
                 }
             }
         }
-        .onReceive(controller.$shouldExitMeeting.removeDuplicates()) { shouldExit in
+        .onReceive(controller.$shouldExitRoom.removeDuplicates()) { shouldExit in
             if shouldExit {
                 dismiss()
             }
@@ -97,14 +94,14 @@ struct MeetingView: View {
     // MARK: Header UI
     private var header: some View {
         HStack {
-            Text("Meeting : \(controller.meetingId)")
+            Text("Room : \(controller.roomId)")
                 .foregroundColor(.white)
                 .font(.title3.bold())
             
             Spacer()
             
             Button {
-                controller.leaveMeeting()
+                controller.leaveRoom()
             } label: {
                 Text("Leave")
                     .font(.headline)
@@ -123,28 +120,40 @@ struct MeetingView: View {
     // MARK: Host bottom controls
     private var hostControls: some View {
         HStack(spacing: 14) {
-            
-            if (controller.hlsState == .HLS_STARTING || controller.hlsState == .HLS_STARTED || controller.hlsState == .HLS_PLAYABLE) {
-                    controlButton(title: "Stop HLS") {
-                        controller.stopHLS()
-                    }
+            if !controller.grant.canToggleHLS {
+                EmptyView()
+            } else if controller.isHLSActive {
+                controlButton(title: "Stop HLS") {
+                    controller.stopHLS()
+                }
             } else {
                 controlButton(title: "Start HLS") {
                     controller.startHLS()
                 }
             }
-            
-            controlButton(title: "Toggle Webcam") {
-                controller.toggleWebcam()
-            }
-            
-            controlButton(title: "Toggle Mic") {
-                controller.toggleMic()
+            if controller.grant.canPublish {
+                controlButton(title: "Toggle Webcam") {
+                    controller.toggleWebcam()
+                }
+                controlButton(title: "Toggle Mic") {
+                    controller.toggleMic()
+                }
             }
         }
         .padding(.bottom, 20)
     }
-    
+
+    /// The `hls` field as text: idle, starting, live, stopping or failed with its error code.
+    private var hlsStatusText: String {
+        switch controller.hls {
+        case nil, .idle: return "idle"
+        case .starting: return "starting"
+        case .live(_, let playable, _): return playable ? "playable" : "live"
+        case .stopping: return "stopping"
+        case .failed(let error): return "failed (\(error.code.rawValue))"
+        }
+    }
+
     
     // MARK: Reusable UI Elements
     func controlButton(title: String, action: @escaping () -> Void) -> some View {
