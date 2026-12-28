@@ -110,8 +110,8 @@ class RoomViewController: UIViewController {
 
     private func showLocalParticipant() {
         let me = VideoSDK.me
-        me.attach(localParticipantVideoView)
-        watches.append(me.camera.publisher.merge(with: me.mic.publisher).sink { [weak self] _ in
+        Task { await me.attach(localParticipantVideoView) }
+        watches.append(me.cameras.publisher.map { _ in }.merge(with: me.microphones.publisher.map { _ in }).sink { [weak self] _ in
             self?.updateLocalTile()
         })
     }
@@ -127,8 +127,8 @@ class RoomViewController: UIViewController {
             return
         }
         remoteParticipantViewContainer.isHidden = false
-        participant.attach(remoteParticipantVideoView)
-        remoteWatch = participant.camera.publisher.merge(with: participant.mic.publisher).sink { [weak self] _ in
+        Task { await participant.attach(remoteParticipantVideoView) }
+        remoteWatch = participant.cameras.publisher.map { _ in }.merge(with: participant.microphones.publisher.map { _ in }).sink { [weak self] _ in
             self?.updateRemoteTile()
         }
     }
@@ -149,11 +149,11 @@ class RoomViewController: UIViewController {
     private func updateTile(_ container: UIView, _ videoView: UIView, _ noMediaLabel: UILabel,
                             for participant: any Participant) {
         // Paused or frozen video stays up: hiding a remote view stops its video.
-        let cameraOn = ![.off, .muted].contains(participant.camera.value)
+        let cameraOn = participant.cameras.value.contains { $0.state != .off && $0.state != .muted }
         videoView.isHidden = !cameraOn
         noMediaLabel.isHidden = cameraOn
 
-        let micOn = ![.off, .muted].contains(participant.mic.value)
+        let micOn = participant.microphones.value.contains { $0.state != .off && $0.state != .muted }
         container.layer.borderWidth = 4.0
         if participant.id == activeSpeakerId {
             container.layer.borderColor = UIColor.blue.cgColor
@@ -179,8 +179,8 @@ class RoomViewController: UIViewController {
     // Step 5: Toggle the mic and camera
     private func toggleMic() async {
         let me = VideoSDK.me
-        do {
-            try await me.setMic(on: me.mic.value != .live)
+        do throws(VideoSDKError) {
+            try await me.setMic(on: !me.microphones.value.contains { $0.state == .live })
         } catch {
             showAlert(title: "Could not change the mic", message: "Error code: \(error.code.rawValue)")
         }
@@ -188,8 +188,8 @@ class RoomViewController: UIViewController {
 
     private func toggleCamera() async {
         let me = VideoSDK.me
-        do {
-            try await me.setCamera(on: me.camera.value != .live)
+        do throws(VideoSDKError) {
+            try await me.setCamera(on: !me.cameras.value.contains { $0.state == .live })
         } catch {
             showAlert(title: "Could not change the camera", message: "Error code: \(error.code.rawValue)")
         }

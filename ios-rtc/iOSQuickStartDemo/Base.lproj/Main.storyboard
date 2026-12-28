@@ -172,7 +172,7 @@
                                             <constraint firstItem="xhF-nq-hsd" firstAttribute="top" secondItem="dbp-bl-6EN" secondAttribute="top" id="QS5-hQ-zLT"/>
                                             <constraint firstItem="lTo-XM-1Fj" firstAttribute="centerY" secondItem="dbp-bl-6EN" secondAttribute="centerY" id="gOE-bC-lnh"/>
                                             <constraint firstItem="xhF-nq-hsd" firstAttribute="leading" secondItem="dbp-bl-6EN" secondAttribute="leading" id="hzQ-wG-fjf"/>
-                                            <constraint firstAttribute="height" constant="230" id="l3C-Pp-ArF"/>
+                                            <constraint firstAttribute="height" constant="180" id="l3C-Pp-ArF"/>
                                         </constraints>
                                     </view>
                                     <view hidden="YES" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="Ejy-uU-Vld" userLabel="RemoteParticipantView">
@@ -196,7 +196,7 @@
                                             <constraint firstItem="OV0-Hh-RN1" firstAttribute="top" secondItem="Ejy-uU-Vld" secondAttribute="top" id="KvU-hj-qBe"/>
                                             <constraint firstAttribute="bottom" secondItem="OV0-Hh-RN1" secondAttribute="bottom" id="XTO-8X-G4S"/>
                                             <constraint firstItem="OV0-Hh-RN1" firstAttribute="leading" secondItem="Ejy-uU-Vld" secondAttribute="leading" id="oca-oz-gWF"/>
-                                            <constraint firstAttribute="height" constant="230" id="s0a-jm-mFh"/>
+                                            <constraint firstAttribute="height" constant="180" id="s0a-jm-mFh"/>
                                             <constraint firstItem="a3N-i5-0Du" firstAttribute="centerX" secondItem="Ejy-uU-Vld" secondAttribute="centerX" id="s8X-Xf-pu5"/>
                                         </constraints>
                                     </view>
