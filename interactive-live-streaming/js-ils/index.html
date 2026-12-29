@@ -50,6 +50,15 @@
       #controls {
         display: flex;
       }
+
+      /* controls your grant does not allow */
+      button[hidden] {
+        display: none;
+      }
+
+      button:disabled {
+        opacity: 0.4;
+      }
     </style>
   </head>
 
@@ -73,16 +82,13 @@
       <h3 id="heading"></h3>
       <div id="controls">
         <button id="leaveBtn">Leave</button>
-        <button id="toggleMicBtn" style="display: none">Toggle Mic</button>
-        <button id="toggleWebCamBtn" style="display: none">Toggle Cam</button>
+        <button id="toggleMicBtn" hidden>Toggle Mic</button>
+        <button id="toggleWebCamBtn" hidden>Toggle Cam</button>
         <button id="switchModeBtn"></button>
       </div>
       <div id="videoContainer"></div>
     </div>
 
-    <!-- Script imports -->
-    <script src="https://sdk.videosdk.live/js-sdk/1.1.1/videosdk.js"></script>
-    <script src="config.js"></script>
-    <script src="index.js"></script>
+    <script type="module" src="/index.js"></script>
   </body>
 </html>

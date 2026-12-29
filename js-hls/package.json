@@ -1,0 +1,19 @@
+{
+  "name": "videosdk-hls-js-quick-start",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@videosdk.live/js-sdk": "2.0.0-beta.1",
+    "hls.js": "^1.6.0"
+  },
+  "devDependencies": {
+    "vite": "^8.2.0"
+  },
+  "scripts": {
+    "start": "vite",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  }
+}

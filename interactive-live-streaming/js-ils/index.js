@@ -1,5 +1,13 @@
+import { VideoSDK, VideoSDKError } from "@videosdk.live/js-sdk";
+import { createRoom, tokenAllowsPublishing } from "./api.js";
+import { AUDIENCE_TOKEN, HOST_TOKEN } from "./config.js";
+
 // getting Elements from Dom
 const elements = {
+  joinScreen: document.getElementById("join-screen"),
+  gridScreen: document.getElementById("grid-screen"),
+  heading: document.getElementById("heading"),
+  streamIdText: document.getElementById("streamIdText"),
   createLiveStreamBtn: document.getElementById("createLiveStreamBtn"),
   joinHostButton: document.getElementById("joinHostBtn"),
   joinAudienceButton: document.getElementById("joinAudienceBtn"),
@@ -11,308 +19,229 @@ const elements = {
   switchModeBtn: document.getElementById("switchModeBtn"),
 };
 
-// declare Variables
-let liveStream = null;
+// you, from page load and across every room
+const me = VideoSDK.me;
+let room = null;
 let streamId = "";
-let isMicOn = false;
-let isWebCamOn = false;
+// true while "Switch to Host" / "Switch to Audience" leaves and joins again
+let switching = false;
+// watches of the current room, stopped when it closes
+let watches = [];
+// each tile's camera watch, by participant id
+const tiles = new Map();
 
-const Constants = VideoSDK.Constants;
+// only a token with canPublish can join as a host
+const canHost = tokenAllowsPublishing(HOST_TOKEN);
+elements.createLiveStreamBtn.disabled = !canHost;
+elements.joinHostButton.disabled = !canHost;
 
-function showJoinScreen(message) {
-  document.getElementById("join-screen").style.display = "block";
-  document.getElementById("grid-screen").style.display = "none";
-  elements.textDiv.textContent = message ?? "";
+// failures with no call to reject, such as a camera that stopped working
+VideoSDK.errors.subscribe(({ error }) => logError("VideoSDK error", error));
+
+// Your leave, a host removing you, or the room ending; a role switch stays in the stream
+me.roomLeft.subscribe(() => {
+  if (switching || me.room.value) return;
+  closeRoom();
+  showJoinScreen();
+});
+
+// SDK calls reject with a VideoSDKError, whose code says what went wrong
+function logError(text, error) {
+  const message = error instanceof VideoSDKError ? `${text}: ${error.code}` : text;
+  console.error(message, error);
+  elements.textDiv.textContent = message;
 }
 
-// Initialize live stream
-async function initializeLiveStream(mode) {
-  try {
-    // VideoSDK.config and initMeeting are synchronous in 1.x — no await.
-    window.VideoSDK.config(TOKEN);
-    liveStream = window.VideoSDK.initMeeting({
-      meetingId: streamId,
-      name: "Thomas Edison",
-      webcamEnabled: true,
-      micEnabled: true,
-      mode: mode,
-    });
-
-    // Register all event handlers before joining so no event is missed.
-    setupLiveStreamEventHandlers(mode);
-
-    // `join()` resolves when the join request is accepted — wait for the
-    // `meeting-joined` event before calling other live stream methods.
-    await liveStream.join();
-  } catch (error) {
-    console.error("Failed to initialize live stream", error);
-    showJoinScreen("Unable to join the live stream. Please try again.");
-  }
+function showJoinScreen() {
+  elements.joinScreen.style.display = "block";
+  elements.gridScreen.style.display = "none";
 }
 
-// Function to update controls visibility
-function updateControlsVisibility(mode) {
-  const isHost = mode === Constants.modes.SEND_AND_RECV;
-  elements.toggleMicButton.style.display = isHost ? "inline-block" : "none";
-  elements.toggleWebCamButton.style.display = isHost ? "inline-block" : "none";
-  elements.switchModeBtn.textContent = isHost
-    ? "Switch to Audience Mode"
-    : "Switch to Host Mode";
-}
-
-function setupLiveStreamEventHandlers(mode) {
-  liveStream.on("meeting-joined", () => handleLiveStreamJoined(mode));
-  liveStream.on("meeting-left", () => (elements.videoContainer.innerHTML = ""));
-  liveStream.on("participant-joined", handleParticipantJoined);
-  liveStream.on("participant-left", handleParticipantLeft);
-  liveStream.on("participant-mode-changed", handleParticipantModeChange);
-}
-
-function handleLiveStreamJoined(mode) {
-  elements.textDiv.textContent = null;
-  document.getElementById("grid-screen").style.display = "block";
-  document.getElementById("heading").textContent = `Stream Id: ${streamId}`;
-  updateControlsVisibility(mode);
-  if (mode === Constants.modes.SEND_AND_RECV) {
-    createLocalParticipant();
-    liveStream.localParticipant.on("stream-enabled", (stream) =>
-      setTrack(stream, null, liveStream.localParticipant, true)
-    );
-  }
-}
-
-function handleParticipantModeChange(data) {
-  const { mode, participantId } = data;
-  const isLocal = liveStream.localParticipant.id === participantId;
-  if (isLocal) {
-    updateControlsVisibility(mode);
-    if (mode === Constants.modes.SEND_AND_RECV) {
-      createLocalParticipant();
-      liveStream.localParticipant.on("stream-enabled", (stream) =>
-        setTrack(stream, null, liveStream.localParticipant, true)
-      );
-    } else {
-      removeLocalVideo();
-    }
-  } else {
-    if (mode === Constants.modes.SEND_AND_RECV) {
-      const participant = liveStream.participants.get(participantId);
-      if (participant) {
-        // Ensure video and audio elements are re-created
-        const videoElement = createVideoElement(
-          participant.id,
-          participant.displayName
-        );
-        const audioElement = createAudioElement(participant.id);
-
-        participant.on("stream-enabled", (stream) =>
-          setTrack(stream, audioElement, participant, false)
-        );
-        // Append to the container
-        elements.videoContainer.append(videoElement, audioElement);
-      }
-    } else {
-      removeParticipantMedia(participantId);
-    }
-  }
-}
-function handleParticipantJoined(participant) {
-  if (participant.mode === Constants.modes.SEND_AND_RECV) {
-    const videoElement = createVideoElement(
-      participant.id,
-      participant.displayName
-    );
-    const audioElement = createAudioElement(participant.id);
-    participant.on("stream-enabled", (stream) =>
-      setTrack(stream, audioElement, participant, false)
-    );
-    elements.videoContainer.append(videoElement, audioElement);
-  }
-}
-function handleParticipantLeft(participant) {
-  removeParticipantMedia(participant.id);
-}
-function removeLocalVideo() {
-  const localVideo = document.getElementById(
-    `f-${liveStream.localParticipant.id}`
-  );
-  if (localVideo) localVideo.remove();
-}
-function removeParticipantMedia(participantId) {
-  document.getElementById(`f-${participantId}`)?.remove();
-  document.getElementById(`a-${participantId}`)?.remove();
-}
-
-// creating video element
-function createVideoElement(pId, name) {
-  const videoFrame = document.createElement("div");
-  videoFrame.id = `f-${pId}`;
-  const videoElement = document.createElement("video");
-  videoElement.classList.add("video-frame");
-  videoElement.id = `v-${pId}`;
-  videoElement.playsInline = true;
-  videoElement.width = 300;
-  videoFrame.append(videoElement, createDisplayNameElement(name));
-  return videoFrame;
-}
-
-function createDisplayNameElement(name) {
-  const displayName = document.createElement("div");
-  displayName.innerHTML = `Name : ${name}`;
-  return displayName;
-}
-
-// creating audio element
-function createAudioElement(pId) {
-  const audioElement = document.createElement("audio");
-  audioElement.id = `a-${pId}`;
-  audioElement.autoPlay = false;
-  audioElement.playsInline = true;
-  audioElement.controls = false;
-  audioElement.style.display = "none";
-  return audioElement;
-}
-
-// creating local participant
-function createLocalParticipant() {
-  const localParticipant = createVideoElement(
-    liveStream.localParticipant.id,
-    liveStream.localParticipant.displayName
-  );
-  elements.videoContainer.appendChild(localParticipant);
-}
-
-// setting media track
-function setTrack(stream, audioElement, participant, isLocal) {
-  const mediaStream = new MediaStream();
-  mediaStream.addTrack(stream.track);
-  if (stream.kind === "video") {
-    isWebCamOn = true;
-    const videoElm = document.getElementById(`v-${participant.id}`);
-    videoElm.srcObject = mediaStream;
-    videoElm
-      .play()
-      .catch((error) => console.error("videoElem.play() failed", error));
-  } else if (stream.kind === "audio") {
-    if (isLocal) isMicOn = true;
-    audioElement.srcObject = mediaStream;
-    audioElement
-      .play()
-      .catch((error) => console.error("audioElem.play() failed", error));
-  }
-}
-
-// Create Live Stream Button Event Listener
 elements.createLiveStreamBtn.addEventListener("click", async () => {
-  await createLiveStream();
-});
-
-// Join Live Stream As Host Button Event Listener
-elements.joinHostButton.addEventListener("click", async () => {
-  await joinLiveStream(Constants.modes.SEND_AND_RECV);
-});
-
-// Join Live Stream As Viewer Button Event Listener
-elements.joinAudienceButton.addEventListener("click", async () => {
-  await joinLiveStream(Constants.modes.RECV_ONLY);
-});
-
-// leave Live Stream Button Event Listener
-elements.leaveButton.addEventListener("click", async () => {
+  elements.joinScreen.style.display = "none";
+  elements.textDiv.textContent = "Creating new Live Stream...";
   try {
-    await liveStream?.leave();
+    streamId = await createRoom(HOST_TOKEN);
   } catch (error) {
-    console.error("Failed to leave live stream", error);
+    logError("Unable to create the live stream. Check your token and try again", error);
+    showJoinScreen();
+    return;
   }
-  document.getElementById("grid-screen").style.display = "none";
-  document.getElementById("join-screen").style.display = "block";
+  await joinStream("host");
 });
 
-// Toggle Mic Button Event Listener
-elements.toggleMicButton.addEventListener("click", async () => {
-  try {
-    if (isMicOn) {
-      await liveStream?.muteMic();
-    } else {
-      await liveStream?.unmuteMic();
-    }
-    isMicOn = !isMicOn;
-  } catch (error) {
-    console.error("Failed to toggle mic", error);
+elements.joinHostButton.addEventListener("click", () => joinEnteredStream("host"));
+elements.joinAudienceButton.addEventListener("click", () => joinEnteredStream("audience"));
+
+async function joinEnteredStream(role) {
+  const enteredId = elements.streamIdText.value;
+  if (!enteredId) return alert("Please enter Stream Id");
+  streamId = enteredId;
+  await joinStream(role);
+}
+
+// the role picks the token, and the token's grant decides what you may do
+async function joinStream(role) {
+  const asHost = role === "host";
+  const token = asHost ? HOST_TOKEN : AUDIENCE_TOKEN;
+  if (!token) {
+    showJoinScreen();
+    return logError("Please provide the token in config.js");
   }
-});
+  elements.joinScreen.style.display = "none";
+  elements.textDiv.textContent = `Joining the Live Stream as ${asHost ? "host" : "audience"}...`;
 
-// Toggle Web Cam Button Event Listener
-elements.toggleWebCamButton.addEventListener("click", async () => {
-  try {
-    if (isWebCamOn) {
-      await liveStream.disableWebcam();
-    } else {
-      await liveStream.enableWebcam();
+  // turned on before the join so they go out with it; if one fails you still join
+  let mediaError = "";
+  if (asHost) {
+    try {
+      await me.setCamera(true);
+    } catch (error) {
+      logError("Could not turn on the camera", error);
+      mediaError = elements.textDiv.textContent;
     }
+    try {
+      await me.setMic(true);
+    } catch (error) {
+      logError("Could not turn on the mic", error);
+      mediaError = elements.textDiv.textContent;
+    }
+  }
+
+  try {
+    await me.setName("Thomas Edison");
+    // eventsFrom lists only the people who can publish
+    room = await me.join(streamId, token, {
+      autoSubscribe: true,
+      defaultReceiveQuality: "high",
+      eventsFrom: ["who_can_publish"],
+    });
   } catch (error) {
-    console.error("Failed to toggle webcam", error);
+    await turnOffMedia();
+    logError("Unable to join the live stream", error);
+    showJoinScreen();
     return;
   }
 
-  isWebCamOn = !isWebCamOn;
-  const vElement = document.getElementById(
-    `f-${liveStream.localParticipant.id}`
-  );
-  if (vElement) {
-    vElement.style.display = isWebCamOn ? "inline" : "none";
-  }
-});
+  elements.textDiv.textContent = mediaError;
+  elements.heading.textContent = `Stream Id: ${streamId}`;
+  elements.gridScreen.style.display = "block";
+  elements.leaveButton.disabled = false;
 
-// Update switch mode button handler
+  // subscribe first: the list is filled only while something subscribes to it
+  watches = [room.participants.subscribe(showRoom), room.grant.subscribe(showRoom)];
+  showRoom();
+}
+
+// draws the controls your grant allows, and the people who publish
+function showRoom() {
+  const { canPublish } = room.grant.value;
+  elements.toggleMicButton.hidden = !canPublish;
+  elements.toggleWebCamButton.hidden = !canPublish;
+  elements.switchModeBtn.textContent = canPublish ? "Switch to Audience" : "Switch to Host";
+  elements.switchModeBtn.disabled = !canPublish && !canHost;
+  showTiles(canPublish ? [me, ...room.participants.value] : room.participants.value);
+}
+
+// a role is a token, so switching leaves and joins again with the other one
 elements.switchModeBtn.addEventListener("click", async () => {
-  const newMode =
-    liveStream.localParticipant.mode === Constants.modes.SEND_AND_RECV
-      ? Constants.modes.RECV_ONLY
-      : Constants.modes.SEND_AND_RECV;
+  const role = room.grant.value.canPublish ? "audience" : "host";
+  if (!(role === "host" ? HOST_TOKEN : AUDIENCE_TOKEN)) {
+    return logError("Please provide the token in config.js");
+  }
+  switching = true;
+  elements.switchModeBtn.disabled = true;
+  elements.leaveButton.disabled = true;
   try {
-    await liveStream.changeMode(newMode);
-  } catch (error) {
-    console.error("Failed to change mode", error);
+    await room.leave();
+    closeRoom();
+    try {
+      // a new id, so the join takes the new token's grant
+      await me.setId(Math.random().toString(36).slice(2, 10));
+    } catch (error) {
+      logError("Failed to set the participant id", error);
+    }
+    await joinStream(role);
+  } finally {
+    switching = false;
   }
 });
 
-// Helper functions for live stream creation and joining
-async function createLiveStream() {
-  document.getElementById("join-screen").style.display = "none";
-  elements.textDiv.textContent = "Creating new Live Stream...";
-  try {
-    const { roomId } = await fetchLiveStreamRoom();
-    streamId = roomId;
-    await initializeLiveStream(Constants.modes.SEND_AND_RECV);
-  } catch (error) {
-    console.error("Failed to create live stream", error);
-    showJoinScreen(
-      "Unable to create the live stream. Check your token and try again."
-    );
+// a tile for each new participant; the tiles of those who left go, with their watch
+function showTiles(shown) {
+  for (const [id, stop] of tiles) {
+    if (shown.some((participant) => participant.id === id)) continue;
+    stop();
+    tiles.delete(id);
+    document.getElementById(`f-${id}`)?.remove();
+  }
+  for (const participant of shown) {
+    if (!tiles.has(participant.id)) tiles.set(participant.id, addTile(participant));
   }
 }
 
-async function joinLiveStream(mode) {
-  const roomId = document.getElementById("streamIdText").value;
-  if (!roomId) return alert("Please enter Stream Id");
-  document.getElementById("join-screen").style.display = "none";
-  elements.textDiv.textContent = `Joining the Live Stream as ${
-    mode === Constants.modes.SEND_AND_RECV ? "host" : "audience"
-  }...`;
-  streamId = roomId;
-  await initializeLiveStream(mode);
-}
+// creating a tile: the participant's camera, with their name below
+function addTile(participant) {
+  const tile = document.createElement("div");
+  tile.id = `f-${participant.id}`;
+  const video = document.createElement("video");
+  video.width = 300;
+  const name = document.createElement("div");
+  name.textContent = `Name : ${participant.name.value}`;
+  tile.append(video, name);
+  elements.videoContainer.append(tile);
 
-async function fetchLiveStreamRoom() {
-  const url = `https://api.videosdk.live/v2/rooms`;
-  const options = {
-    method: "POST",
-    headers: { Authorization: TOKEN, "Content-Type": "application/json" },
+  // shows their camera now and whenever it turns on again; the SDK plays their audio itself
+  participant.attach(video).catch((error) => logError("Could not show the video", error));
+
+  const updateVideo = () => {
+    video.hidden = !participant.cameras.value.some((camera) => camera.on);
   };
-  const response = await fetch(url, options);
-  if (!response.ok) {
-    throw new Error(`Failed to create live stream room: ${response.status}`);
+  const stop = participant.cameras.subscribe(updateVideo);
+  updateVideo();
+  return stop;
+}
+
+elements.toggleMicButton.addEventListener("click", async () => {
+  try {
+    await me.setMic(!me.microphones.value.some((microphone) => microphone.on));
+  } catch (error) {
+    logError("Failed to toggle mic", error);
   }
-  return response.json();
+});
+
+elements.toggleWebCamButton.addEventListener("click", async () => {
+  try {
+    await me.setCamera(!me.cameras.value.some((camera) => camera.on));
+  } catch (error) {
+    logError("Failed to toggle webcam", error);
+  }
+});
+
+elements.leaveButton.addEventListener("click", async () => {
+  elements.leaveButton.disabled = true;
+  await room?.leave();
+});
+
+function closeRoom() {
+  for (const stop of [...watches, ...tiles.values()]) stop();
+  watches = [];
+  tiles.clear();
+  room = null;
+  elements.textDiv.textContent = "";
+  elements.videoContainer.replaceChildren();
+}
+
+// a failed join has no room to leave, so turn off what was turned on for it
+async function turnOffMedia() {
+  try {
+    await me.setCamera(false);
+  } catch (error) {
+    logError("Could not turn off the camera", error);
+  }
+  try {
+    await me.setMic(false);
+  } catch (error) {
+    logError("Could not turn off the mic", error);
+  }
 }

@@ -4,40 +4,33 @@
 
   <body>
     <div id="join-screen">
-      <!-- Create new Meeting Button -->
-      <button id="createMeetingBtn">Create Meeting</button>
+      <!-- Create new Room Button -->
+      <button id="createRoomBtn">Create Room</button>
       OR
-      <!-- Join existing Meeting -->
-      <input type="text" id="meetingIdTxt" placeholder="Enter Meeting id" />
+      <!-- Join existing Room -->
+      <input type="text" id="roomIdTxt" placeholder="Enter Room Id" />
       <button id="joinHostBtn">Join As Host</button>
-      <button id="joinViewerBtn">Join As Viewer</button>
+      <button id="joinAudienceBtn">Join As Audience</button>
     </div>
 
-    <!-- for Managing meeting status -->
+    <!-- for Managing room status -->
     <div id="textDiv"></div>
 
     <div id="grid-screen" style="display: none">
-      <!-- To Display MeetingId -->
-      <h3 id="meetingIdHeading"></h3>
+      <!-- To Display RoomId -->
+      <h3 id="roomIdHeading"></h3>
       <h3 id="hlsStatusHeading"></h3>
 
-      <div id="speakerView" style="display: none">
-        <!-- Controllers -->
-        <button id="leaveBtn">Leave</button>
-        <button id="toggleMicBtn">Toggle Mic</button>
-        <button id="toggleWebCamBtn">Toggle WebCam</button>
-        <button id="startHlsBtn">Start HLS</button>
-        <button id="stopHlsBtn">Stop HLS</button>
-      </div>
+      <!-- Controllers, shown by the token's grant -->
+      <button id="leaveBtn">Leave</button>
+      <button id="toggleMicBtn" hidden>Toggle Mic</button>
+      <button id="toggleWebCamBtn" hidden>Toggle WebCam</button>
+      <button id="startHlsBtn" hidden>Start HLS</button>
+      <button id="stopHlsBtn" hidden>Stop HLS</button>
 
       <!-- render Video -->
       <div id="videoContainer"></div>
     </div>
-    <script src="https://sdk.videosdk.live/js-sdk/1.1.1/videosdk.js"></script>
-    <script src="config.js"></script>
-    <script src="index.js"></script>
-
-    <!-- hls lib script  -->
-    <script src="https://cdn.jsdelivr.net/npm/hls.js"></script>
+    <script type="module" src="/index.js"></script>
   </body>
 </html>

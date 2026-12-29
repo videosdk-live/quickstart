@@ -15,6 +15,7 @@ At Video SDK, we’re building tools to help companies create world-class collab
 ### Prerequisites
 
 - Valid [Video SDK Account](https://app.videosdk.live/signup)
+- Node.js 20.19+ or 22.12+
 
 ## Run the Sample App
 
@@ -25,20 +26,32 @@ At Video SDK, we’re building tools to help companies create world-class collab
    cd quickstart/js-hls
    ```
 
-2. Create a new file config.js and Copy the config.example.js file's data to config.js file
+2. Create a new file `config.js` and copy the data of `config.example.js` into it.
 
-3. Update the TOKEN in `config.js` file.Token would be generated from dashboard `https://app.videosdk.live/dashboard`
+3. Set both tokens in `config.js`. Generate them at [API Keys](https://app.videosdk.live/api-keys).
 
-   ```
-   TOKEN="Your Token Here"
+   ```js
+   export const HOST_TOKEN = "Your host token";
+   export const AUDIENCE_TOKEN = "Your audience token";
    ```
 
 4. Run the app
 
    ```sh
-   npm install -g live-server
-   live-server --port=8000
+   npm install
+   npm run dev
    ```
+
+<br/>
+
+## Host and Audience
+
+This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.1. The token's grant decides what you may do:
+
+- Host token: `canPublish`, `canSubscribe` and `canToggleHls`. Add `canModerateMedia` to pin the host in the live stream's layout; without it the app does not pin.
+- Audience token: `canSubscribe` only. The audience watches the HLS stream.
+
+`room.hls` holds the state of the stream; the app plays `hls.urls.playbackUrl` once it is `live` and `playable`.
 
 <br/>
 

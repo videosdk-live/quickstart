@@ -1,368 +1,295 @@
+import { ServiceState, VideoSDK, VideoSDKError } from "@videosdk.live/js-sdk";
+import Hls from "hls.js";
+import { createRoom, tokenAllowsPublishing } from "./api.js";
+import { AUDIENCE_TOKEN, HOST_TOKEN } from "./config.js";
+
 // getting Elements from Dom
+const joinScreen = document.getElementById("join-screen");
+const gridScreen = document.getElementById("grid-screen");
+const createButton = document.getElementById("createRoomBtn");
 const joinHostButton = document.getElementById("joinHostBtn");
-const joinViewerButton = document.getElementById("joinViewerBtn");
+const joinAudienceButton = document.getElementById("joinAudienceBtn");
+const roomIdInput = document.getElementById("roomIdTxt");
+const roomIdHeading = document.getElementById("roomIdHeading");
+const hlsStatusHeading = document.getElementById("hlsStatusHeading");
 const leaveButton = document.getElementById("leaveBtn");
-const startHlsButton = document.getElementById("startHlsBtn");
-const stopHlsButton = document.getElementById("stopHlsBtn");
 const toggleMicButton = document.getElementById("toggleMicBtn");
 const toggleWebCamButton = document.getElementById("toggleWebCamBtn");
-const createButton = document.getElementById("createMeetingBtn");
+const startHlsButton = document.getElementById("startHlsBtn");
+const stopHlsButton = document.getElementById("stopHlsBtn");
 const videoContainer = document.getElementById("videoContainer");
 const textDiv = document.getElementById("textDiv");
-const hlsStatusHeading = document.getElementById("hlsStatusHeading");
 
-// declare Variables
-let meeting = null;
-let meetingId = "";
-let isMicOn = false;
-let isWebCamOn = false;
+// you, from page load and across every room
+const me = VideoSDK.me;
+let room = null;
+// watches of the current room, stopped when it closes
+let watches = [];
+// each tile's camera watch, by participant id
+const tiles = new Map();
+// the audience's HLS player
+let player = null;
 
-const Constants = VideoSDK.Constants;
+// only a token with canPublish can join as a host
+createButton.disabled = !tokenAllowsPublishing(HOST_TOKEN);
+joinHostButton.disabled = !tokenAllowsPublishing(HOST_TOKEN);
 
-function showJoinScreen(message) {
-  document.getElementById("join-screen").style.display = "block";
-  document.getElementById("grid-screen").style.display = "none";
-  textDiv.textContent = message ?? "";
+// failures with no call to reject, such as a camera that stopped working
+VideoSDK.errors.subscribe(({ error }) => logError("VideoSDK error", error));
+
+// SDK calls reject with a VideoSDKError, whose code says what went wrong
+function logError(text, error) {
+  const message = error instanceof VideoSDKError ? `${text}: ${error.code}` : text;
+  console.error(message, error);
+  textDiv.textContent = message;
 }
 
-// Initialize meeting
-async function initializeMeeting(mode) {
-  try {
-    // VideoSDK.config and initMeeting are synchronous in 1.x — no await.
-    window.VideoSDK.config(TOKEN);
-
-    meeting = window.VideoSDK.initMeeting({
-      meetingId: meetingId, // required
-      name: "Thomas Edison", // required
-      mode: mode,
-    });
-
-    // Register all event handlers before joining so no event is missed.
-    meeting.on("meeting-joined", async () => {
-      textDiv.textContent = null;
-
-      document.getElementById("grid-screen").style.display = "block";
-      document.getElementById(
-        "meetingIdHeading"
-      ).textContent = `Meeting Id: ${meetingId}`;
-
-      if (meeting.hlsState === Constants.hlsEvents.HLS_STOPPED) {
-        hlsStatusHeading.textContent = "HLS has not stared yet";
-      } else {
-        hlsStatusHeading.textContent = `HLS Status: ${meeting.hlsState}`;
-      }
-
-      if (mode === Constants.modes.SEND_AND_RECV) {
-        document.getElementById("speakerView").style.display = "block";
-
-        // Pin the local participant if he joins in `SEND_AND_RECV` mode
-        try {
-          await meeting.localParticipant.pin();
-        } catch (error) {
-          console.error("Failed to pin the local participant", error);
-        }
-      }
-    });
-
-    meeting.on("meeting-left", () => {
-      videoContainer.innerHTML = "";
-    });
-
-    meeting.on("hls-state-changed", (data) => {
-      const { status } = data;
-
-      hlsStatusHeading.textContent = `HLS Status: ${status}`;
-
-      if (mode === Constants.modes.SIGNALLING_ONLY) {
-        if (status === Constants.hlsEvents.HLS_PLAYABLE) {
-          const { playbackHlsUrl } = data;
-          let video = document.createElement("video");
-          video.setAttribute("width", "100%");
-          video.setAttribute("muted", "false");
-          // enableAutoPlay for browser auto play policy
-          video.setAttribute("autoplay", "true");
-
-          if (Hls.isSupported()) {
-            var hls = new Hls({
-              maxLoadingDelay: 1, // max video loading delay used in automatic start level selection
-              defaultAudioCodec: "mp4a.40.2", // default audio codec
-              maxBufferLength: 0, // If buffer length is/become less than this value, a new fragment will be loaded
-              maxMaxBufferLength: 1, // Hls.js will never exceed this value
-              startLevel: 0, // Start playback at the lowest quality level
-              startPosition: -1, // set -1 playback will start from intialtime = 0
-              maxBufferHole: 0.001, // 'Maximum' inter-fragment buffer hole tolerance that hls.js can cope with when searching for the next fragment to load.
-              highBufferWatchdogPeriod: 0, // if media element is expected to play and if currentTime has not moved for more than highBufferWatchdogPeriod and if there are more than maxBufferHole seconds buffered upfront, hls.js will jump buffer gaps, or try to nudge playhead to recover playback.
-              nudgeOffset: 0.05, // In case playback continues to stall after first playhead nudging, currentTime will be nudged evenmore following nudgeOffset to try to restore playback. media.currentTime += (nb nudge retry -1)*nudgeOffset
-              nudgeMaxRetry: 1, // Max nb of nudge retries before hls.js raise a fatal BUFFER_STALLED_ERROR
-              maxFragLookUpTolerance: 0.1, // This tolerance factor is used during fragment lookup.
-              liveSyncDurationCount: 1, // if set to 3, playback will start from fragment N-3, N being the last fragment of the live playlist
-              abrEwmaFastLive: 1, // Fast bitrate Exponential moving average half-life, used to compute average bitrate for Live streams.
-              abrEwmaSlowLive: 3, // Slow bitrate Exponential moving average half-life, used to compute average bitrate for Live streams.
-              abrEwmaFastVoD: 1, // Fast bitrate Exponential moving average half-life, used to compute average bitrate for VoD streams
-              abrEwmaSlowVoD: 3, // Slow bitrate Exponential moving average half-life, used to compute average bitrate for VoD streams
-              maxStarvationDelay: 1, // ABR algorithm will always try to choose a quality level that should avoid rebuffering
-            });
-            hls.loadSource(playbackHlsUrl);
-            hls.attachMedia(video);
-            hls.on(Hls.Events.MANIFEST_PARSED, function () {
-              video.play();
-            });
-          } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-            video.src = playbackHlsUrl;
-            video.addEventListener("canplay", function () {
-              video.play();
-            });
-          }
-
-          videoContainer.appendChild(video);
-        }
-
-        if (status === Constants.hlsEvents.HLS_STOPPING) {
-          videoContainer.innerHTML = "";
-        }
-      }
-    });
-
-    if (mode === Constants.modes.SEND_AND_RECV) {
-      // creating local participant
-      createLocalParticipant();
-
-      // setting local participant stream
-      meeting.localParticipant.on("stream-enabled", (stream) => {
-        setTrack(stream, null, meeting.localParticipant, true);
-      });
-
-      // participant joined
-      meeting.on("participant-joined", async (participant) => {
-        if (participant.mode === Constants.modes.SEND_AND_RECV) {
-          let videoElement = createVideoElement(
-            participant.id,
-            participant.displayName
-          );
-          let audioElement = createAudioElement(participant.id);
-
-          participant.on("stream-enabled", (stream) => {
-            setTrack(stream, audioElement, participant, false);
-          });
-
-          videoContainer.appendChild(videoElement);
-          videoContainer.appendChild(audioElement);
-
-          try {
-            await participant.pin();
-          } catch (error) {
-            console.error("Failed to pin the participant", error);
-          }
-        }
-      });
-
-      // participants left
-      meeting.on("participant-left", (participant) => {
-        let vElement = document.getElementById(`f-${participant.id}`);
-        vElement.remove(vElement);
-
-        let aElement = document.getElementById(`a-${participant.id}`);
-        aElement.remove(aElement);
-      });
-    }
-
-    // `join()` resolves when the join request is accepted — wait for the
-    // `meeting-joined` event before calling other meeting methods.
-    await meeting.join();
-  } catch (error) {
-    console.error("Failed to initialize meeting", error);
-    videoContainer.innerHTML = "";
-    showJoinScreen("Unable to join the meeting. Please try again.");
-  }
-}
-// creating video element
-function createVideoElement(pId, name) {
-  let videoFrame = document.createElement("div");
-  videoFrame.setAttribute("id", `f-${pId}`);
-
-  //create video
-  let videoElement = document.createElement("video");
-  videoElement.classList.add("video-frame");
-  videoElement.setAttribute("id", `v-${pId}`);
-  videoElement.setAttribute("playsinline", true);
-  videoElement.setAttribute("width", "300");
-  videoFrame.appendChild(videoElement);
-
-  let displayName = document.createElement("div");
-  displayName.innerHTML = `Name : ${name}`;
-
-  videoFrame.appendChild(displayName);
-  return videoFrame;
+function showJoinScreen() {
+  joinScreen.style.display = "block";
+  gridScreen.style.display = "none";
 }
 
-// creating audio element
-function createAudioElement(pId) {
-  let audioElement = document.createElement("audio");
-  audioElement.setAttribute("autoPlay", "false");
-  audioElement.setAttribute("playsInline", "true");
-  audioElement.setAttribute("controls", "false");
-  audioElement.setAttribute("id", `a-${pId}`);
-  audioElement.style.display = "none";
-  return audioElement;
-}
-
-// creating local participant
-function createLocalParticipant() {
-  let localParticipant = createVideoElement(
-    meeting.localParticipant.id,
-    meeting.localParticipant.displayName
-  );
-  videoContainer.appendChild(localParticipant);
-}
-
-// setting media track
-function setTrack(stream, audioElement, participant, isLocal) {
-  if (stream.kind == "video") {
-    isWebCamOn = true;
-    const mediaStream = new MediaStream();
-    mediaStream.addTrack(stream.track);
-    let videoElm = document.getElementById(`v-${participant.id}`);
-    videoElm.srcObject = mediaStream;
-    videoElm
-      .play()
-      .catch((error) =>
-        console.error("videoElem.current.play() failed", error)
-      );
-  }
-  if (stream.kind == "audio") {
-    if (isLocal) {
-      isMicOn = true;
-    } else {
-      const mediaStream = new MediaStream();
-      mediaStream.addTrack(stream.track);
-      audioElement.srcObject = mediaStream;
-      audioElement
-        .play()
-        .catch((error) => console.error("audioElem.play() failed", error));
-    }
-  }
-}
-
-// Join Meeting As Host Button Event Listener
-joinHostButton.addEventListener("click", async () => {
-  document.getElementById("join-screen").style.display = "none";
-  textDiv.textContent = "Joining the meeting...";
-
-  roomId = document.getElementById("meetingIdTxt").value;
-  meetingId = roomId;
-
-  await initializeMeeting(Constants.modes.SEND_AND_RECV);
-});
-
-// Join Meeting As Viewer Button Event Listener
-joinViewerButton.addEventListener("click", async () => {
-  document.getElementById("join-screen").style.display = "none";
-  textDiv.textContent = "Joining the meeting...";
-
-  roomId = document.getElementById("meetingIdTxt").value;
-  meetingId = roomId;
-
-  await initializeMeeting(Constants.modes.SIGNALLING_ONLY);
-});
-
-// Create Meeting Button Event Listener
 createButton.addEventListener("click", async () => {
-  document.getElementById("join-screen").style.display = "none";
-  textDiv.textContent = "Please wait, we are joining the meeting";
-
-  const url = `https://api.videosdk.live/v2/rooms`;
-  const options = {
-    method: "POST",
-    headers: { Authorization: TOKEN, "Content-Type": "application/json" },
-  };
-
+  joinScreen.style.display = "none";
+  textDiv.textContent = "Creating the room...";
   try {
-    const response = await fetch(url, options);
-    if (!response.ok) {
-      throw new Error(`Failed to create meeting: ${response.status}`);
-    }
-    const { roomId } = await response.json();
-    meetingId = roomId;
-    await initializeMeeting(Constants.modes.SEND_AND_RECV);
+    await joinRoom(await createRoom(HOST_TOKEN), "host");
   } catch (error) {
-    console.error("Failed to create meeting", error);
-    showJoinScreen(
-      "Unable to create the meeting. Check your token and try again."
-    );
+    logError("Unable to create the room. Check your token and try again", error);
+    showJoinScreen();
   }
 });
 
-// leave Meeting Button Event Listener
-leaveButton.addEventListener("click", async () => {
-  try {
-    await meeting?.leave();
-  } catch (error) {
-    console.error("Failed to leave meeting", error);
-  }
-  document.getElementById("grid-screen").style.display = "none";
-  document.getElementById("join-screen").style.display = "block";
-});
+joinHostButton.addEventListener("click", () => joinRoom(roomIdInput.value, "host"));
+joinAudienceButton.addEventListener("click", () => joinRoom(roomIdInput.value, "audience"));
 
-// Toggle Mic Button Event Listener
-toggleMicButton.addEventListener("click", async () => {
-  try {
-    if (isMicOn) {
-      // Disable Mic in Meeting
-      await meeting?.muteMic();
-    } else {
-      // Enable Mic in Meeting
-      await meeting?.unmuteMic();
-    }
-    isMicOn = !isMicOn;
-  } catch (error) {
-    console.error("Failed to toggle mic", error);
-  }
-});
+// the role picks the token, and the token's grant decides what you may do
+async function joinRoom(roomId, role) {
+  if (!roomId) return alert("Please enter Room Id");
+  const asHost = role === "host";
+  const token = asHost ? HOST_TOKEN : AUDIENCE_TOKEN;
+  if (!token) return logError("Please provide the token in config.js");
+  joinScreen.style.display = "none";
+  textDiv.textContent = "Joining the room...";
 
-// Toggle Web Cam Button Event Listener
-toggleWebCamButton.addEventListener("click", async () => {
-  try {
-    if (isWebCamOn) {
-      await meeting.disableWebcam();
-    } else {
-      await meeting.enableWebcam();
+  // turned on before the join so they go out with it; if one fails you still join
+  let mediaError = "";
+  if (asHost) {
+    try {
+      await me.setCamera(true);
+    } catch (error) {
+      logError("Could not turn on the camera", error);
+      mediaError = textDiv.textContent;
     }
+    try {
+      await me.setMic(true);
+    } catch (error) {
+      logError("Could not turn on the mic", error);
+      mediaError = textDiv.textContent;
+    }
+  }
+
+  try {
+    await me.setName("Thomas Edison");
+    // the audience watches the HLS stream, so it subscribes to nobody;
+    // eventsFrom lists only the people who can publish
+    room = await me.join(roomId, token, {
+      autoSubscribe: asHost,
+      eventsFrom: ["who_can_publish"],
+    });
   } catch (error) {
-    console.error("Failed to toggle webcam", error);
+    await turnOffMedia();
+    logError("Could not join", error);
+    showJoinScreen();
     return;
   }
 
-  isWebCamOn = !isWebCamOn;
-  const vElement = document.getElementById(`f-${meeting.localParticipant.id}`);
-  if (vElement) {
-    vElement.style.display = isWebCamOn ? "inline" : "none";
+  textDiv.textContent = mediaError;
+  roomIdHeading.textContent = `Room Id: ${roomId}`;
+  gridScreen.style.display = "block";
+  leaveButton.disabled = false;
+
+  // subscribe first: a room's lists and states are filled only while something subscribes
+  watches = [
+    me.roomLeft.subscribe(() => closeRoom()),
+    room.participants.subscribe(showRoom),
+    room.grant.subscribe(showRoom),
+    room.grant.subscribe(showHls),
+    room.hls.subscribe(showHls),
+  ];
+  showRoom();
+  showHls();
+  await pinMe();
+}
+
+// draws what your grant allows: a host sees the speakers, the audience sees the HLS stream
+function showRoom() {
+  const grant = room.grant.value;
+  toggleMicButton.hidden = !grant.canPublish;
+  toggleWebCamButton.hidden = !grant.canPublish;
+  startHlsButton.hidden = !grant.canToggleHls;
+  stopHlsButton.hidden = !grant.canToggleHls;
+  showTiles(grant.canPublish ? [me, ...room.participants.value] : []);
+}
+
+// puts you in the live stream's layout, which needs canModerateMedia
+async function pinMe() {
+  const grant = room?.grant.value;
+  if (!grant?.canPublish || !grant.canModerateMedia) return;
+  try {
+    await me.pin();
+  } catch (error) {
+    logError("Failed to pin yourself", error);
+  }
+}
+
+// shows the HLS state, and for the audience plays the stream once it is playable
+function showHls() {
+  const hls = room.hls.value;
+  const state = hls?.type ?? "idle";
+  hlsStatusHeading.textContent = `HLS Status: ${state}`;
+  startHlsButton.disabled = state !== "idle" && state !== "failed";
+  stopHlsButton.disabled = state !== "live";
+  if (hls instanceof ServiceState.Failed) logError("HLS failed", hls.error);
+
+  const url = hls instanceof ServiceState.Live && hls.playable ? hls.urls?.playbackUrl : null;
+  if (url && !room.grant.value.canPublish) startPlayer(url);
+  else stopPlayer();
+}
+
+function startPlayer(url) {
+  if (player?.url === url) return;
+  stopPlayer();
+  const video = document.createElement("video");
+  video.width = 640;
+  video.autoplay = true;
+  video.controls = true;
+  video.playsInline = true;
+
+  let hls = null;
+  if (Hls.isSupported()) {
+    hls = new Hls();
+    hls.loadSource(url);
+    hls.attachMedia(video);
+  } else {
+    video.src = url;
+  }
+  player = { url, video, hls };
+  videoContainer.append(video);
+}
+
+function stopPlayer() {
+  player?.hls?.destroy();
+  player?.video.remove();
+  player = null;
+}
+
+// a tile for each new participant; the tiles of those who left go, with their watch
+function showTiles(shown) {
+  for (const [id, stop] of tiles) {
+    if (shown.some((participant) => participant.id === id)) continue;
+    stop();
+    tiles.delete(id);
+    document.getElementById(`f-${id}`)?.remove();
+  }
+  for (const participant of shown) {
+    if (!tiles.has(participant.id)) tiles.set(participant.id, addTile(participant));
+  }
+}
+
+// creating a tile: the participant's camera, with their name below
+function addTile(participant) {
+  const tile = document.createElement("div");
+  tile.id = `f-${participant.id}`;
+  const video = document.createElement("video");
+  video.width = 300;
+  const name = document.createElement("div");
+  name.textContent = `Name : ${participant.name.value}`;
+  tile.append(video, name);
+  videoContainer.append(tile);
+
+  // shows their camera now and whenever it turns on again; the SDK plays their audio itself
+  participant.attach(video).catch((error) => logError("Could not show the video", error));
+
+  const updateVideo = () => {
+    video.hidden = !participant.cameras.value.some((camera) => camera.on);
+  };
+  const stop = participant.cameras.subscribe(updateVideo);
+  updateVideo();
+  return stop;
+}
+
+toggleMicButton.addEventListener("click", async () => {
+  try {
+    await me.setMic(!me.microphones.value.some((microphone) => microphone.on));
+  } catch (error) {
+    logError("Failed to toggle mic", error);
   }
 });
 
-// Start Hls Button Event Listener
+toggleWebCamButton.addEventListener("click", async () => {
+  try {
+    await me.setCamera(!me.cameras.value.some((camera) => camera.on));
+  } catch (error) {
+    logError("Failed to toggle webcam", error);
+  }
+});
+
 startHlsButton.addEventListener("click", async () => {
   try {
-    await meeting?.startHls({
-      layout: {
-        type: "SPOTLIGHT",
-        priority: "PIN",
-        gridSize: 4,
-      },
-      theme: "LIGHT",
-      mode: "video-and-audio",
+    await room?.startHls({
+      layout: { type: "spotlight", priority: "pin", gridSize: 4 },
+      theme: "light",
       quality: "high",
       orientation: "landscape",
     });
   } catch (error) {
-    console.error("Failed to start HLS", error);
+    logError("Failed to start HLS", error);
   }
 });
 
-// Stop Hls Button Event Listener
-stopHlsButton.addEventListener("click", async () => {
+stopHlsButton.addEventListener("click", () => stopHls());
+
+async function stopHls() {
   try {
-    await meeting?.stopHls();
+    await room?.stopHls();
   } catch (error) {
-    console.error("Failed to stop HLS", error);
+    logError("Failed to stop HLS", error);
   }
+}
+
+// a host stops the live stream before leaving
+leaveButton.addEventListener("click", async () => {
+  leaveButton.disabled = true;
+  const state = room?.hls.value?.type;
+  if (room?.grant.value.canToggleHls && (state === "starting" || state === "live")) {
+    await stopHls();
+  }
+  await room?.leave();
 });
+
+// Your leave, a host removing you, or the room ending
+function closeRoom() {
+  for (const stop of [...watches, ...tiles.values()]) stop();
+  watches = [];
+  tiles.clear();
+  stopPlayer();
+  room = null;
+  textDiv.textContent = "";
+  videoContainer.replaceChildren();
+  showJoinScreen();
+}
+
+// a failed join has no room to leave, so turn off what was turned on for it
+async function turnOffMedia() {
+  try {
+    await me.setCamera(false);
+  } catch (error) {
+    logError("Could not turn off the camera", error);
+  }
+  try {
+    await me.setMic(false);
+  } catch (error) {
+    logError("Could not turn off the mic", error);
+  }
+}

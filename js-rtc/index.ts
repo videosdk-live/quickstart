@@ -1,5 +1,4 @@
 import {
-  MediaState,
   VideoSDK,
   VideoSDKError,
   type Participant,
@@ -29,9 +28,16 @@ let myWatches: (() => void)[] = [];
 // each tile's camera watch, by participant id
 const tiles = new Map<string, () => void>();
 
+// failures with no call to reject, such as a camera that stopped working
+VideoSDK.errors.subscribe(({ error }) => {
+  textDiv.textContent = errorText("VideoSDK error", error);
+});
+
 // SDK calls reject with a VideoSDKError, whose code says what went wrong
 function errorText(text: string, error: unknown): string {
-  return error instanceof VideoSDKError ? `${text}: ${error.code}` : text;
+  const message = error instanceof VideoSDKError ? `${text}: ${error.code}` : text;
+  console.error(message, error);
+  return message;
 }
 
 function showJoinScreen(): void {
@@ -102,10 +108,22 @@ async function joinRoom(roomId: string): Promise<void> {
   // Your leave, a host removing you, or the room ending: close the room once you are out
   myWatches = [me.roomLeft.subscribe(() => closeRoom())];
 
+  // The token's grant decides which controls you get, and it can change during the call
+  const joined = room;
+  const showControls = () => {
+    toggleMicButton.hidden = !joined.grant.value.canPublish;
+    toggleWebCamButton.hidden = !joined.grant.value.canPublish;
+  };
+  myWatches.push(joined.grant.subscribe(showControls));
+  showControls();
+  // without canPublish nothing is sent, so do not leave the camera and mic open
+  if (!joined.grant.value.canPublish) await turnOffMedia();
+
   // Step 4: Show the participants
   // You first, then room.participants: everyone else, the whole list again on each join or leave
-  showTiles(room.participants.value);
-  myWatches.push(room.participants.subscribe(showTiles));
+  // Subscribe first: the list is filled only while something subscribes to it
+  myWatches.push(joined.participants.subscribe(showTiles));
+  showTiles(joined.participants.value);
 }
 
 // a tile for each new participant; the tiles of those who left go, with their watch
@@ -134,21 +152,22 @@ function addTile(participant: Participant): () => void {
   videoContainer.append(tile);
 
   // shows their camera now and whenever it turns on again; the SDK plays their audio itself
-  participant.attach(video);
+  participant.attach(video).catch((error) => errorText("Could not show the video", error));
 
-  // hide the video only while the camera is off or muted; paused or frozen keep it showing, as
+  // hide the video only while no camera is on; a paused or frozen one keeps it showing, as
   // hiding their video stops it
-  const updateVideo = (camera: MediaState) => {
-    video.hidden = camera === MediaState.OFF || camera === MediaState.MUTED;
+  const updateVideo = () => {
+    video.hidden = !participant.cameras.value.some((camera) => camera.on);
   };
-  updateVideo(participant.camera.value);
-  return participant.camera.subscribe(updateVideo);
+  const stop = participant.cameras.subscribe(updateVideo);
+  updateVideo();
+  return stop;
 }
 
 // Step 5: Toggle the mic and camera
-// Only live counts as on, so a muted or frozen mic or camera turns back on
+// `on` stays true while a camera or mic is frozen or paused
 toggleMicButton.addEventListener("click", async () => {
-  const micOn = me.mic.value === MediaState.LIVE;
+  const micOn = me.microphones.value.some((microphone) => microphone.on);
   try {
     await me.setMic(!micOn);
   } catch (error) {
@@ -157,7 +176,7 @@ toggleMicButton.addEventListener("click", async () => {
 });
 
 toggleWebCamButton.addEventListener("click", async () => {
-  const cameraOn = me.camera.value === MediaState.LIVE;
+  const cameraOn = me.cameras.value.some((camera) => camera.on);
   try {
     await me.setCamera(!cameraOn);
   } catch (error) {

@@ -28,7 +28,7 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 2. Create a new file config.ts and Copy the config.example.ts file's data to config.ts file
 
-3. Update the TOKEN in `config.ts` file.Token would be generated from dashboard `https://app.videosdk.live/dashboard`
+3. Update the TOKEN in `config.ts`. Generate it at [API Keys](https://app.videosdk.live/api-keys). It needs `canPublish` and `canSubscribe`.
 
    ```ts
    export const TOKEN: string = "Your Token Here";
@@ -42,6 +42,16 @@ At Video SDK, we’re building tools to help companies create world-class collab
    ```
 
 <br/>
+
+## How it works
+
+This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.1.
+
+- `VideoSDK.me` is you. `me.join(roomId, token)` resolves with the `Room`.
+- `setCamera` and `setMic` turn your camera and mic on or off; `cameras` and `microphones` say what is on.
+- `room.participants` is everyone else. `participant.attach(video)` shows their camera.
+- The token's grant decides the controls: without `canPublish` there are no mic and webcam buttons.
+- A failed call rejects with a `VideoSDKError`, whose `code` says why.
 
 ## Examples
 
