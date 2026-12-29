@@ -1,15 +1,28 @@
 package com.example.videosdk_android_modes_quickstart
 
 import android.app.Application
-import live.videosdk.rtc.android.VideoSDK
+import android.util.Base64
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import live.videosdk.client.VideoSDK
+import org.json.JSONObject
 
 class MainApplication: Application() {
 
-
-    val sampleToken = "SAMPLE TOKEN" //Sample Token From VideoSDK
+    // Generate tokens at https://app.videosdk.live/api-keys and paste them here.
+    // Grant: canPublish and canSubscribe. It also creates the stream.
+    val hostToken = "YOUR_TOKEN"
+    // Grant: canSubscribe only.
+    val audienceToken = "YOUR_TOKEN"
 
     override fun onCreate() {
         super.onCreate()
-        VideoSDK.initialize(applicationContext)
+        MainScope().launch { VideoSDK.initialize() }
     }
 }
+
+// Reads canPublish from the token's grant before joining; a token that cannot be read is left for join() to refuse.
+fun tokenAllowsPublishing(token: String): Boolean = runCatching {
+    val payload = String(Base64.decode(token.split(".")[1], Base64.URL_SAFE))
+    JSONObject(payload).getJSONObject("grant").optBoolean("canPublish")
+}.getOrDefault(true)

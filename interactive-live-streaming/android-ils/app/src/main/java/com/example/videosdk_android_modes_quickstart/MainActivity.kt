@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -52,13 +53,14 @@ fun MyApp(context: Context) {
 fun NavigationGraph(navController: NavHostController = rememberNavController(), context: Context) {
     NavHost(navController = navController, startDestination = "join_screen") {
         composable("join_screen") { JoinScreen(navController, context) }
-        composable("stream_screen?streamId={streamId}&mode={mode}") { backStackEntry ->
+        composable("stream_screen?streamId={streamId}&role={role}") { backStackEntry ->
             val streamId = backStackEntry.arguments?.getString("streamId")
-            val modeStr = backStackEntry.arguments?.getString("mode")
-            val mode = StreamingMode.valueOf(modeStr ?: StreamingMode.SendAndReceive.name)
+            val roleStr = backStackEntry.arguments?.getString("role")
+            val role = StreamingRole.valueOf(roleStr ?: StreamingRole.Host.name)
 
             streamId?.let {
-                StreamingScreen(viewModel = StreamViewModel(), navController, streamId, mode, context)
+                // viewModel() keeps one instance for this screen across recompositions
+                StreamingScreen(viewModel = viewModel<StreamViewModel>(), navController, streamId, role, context)
             }
         }
     }

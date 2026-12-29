@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,102 +23,67 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import live.videosdk.rtc.android.MediaType
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.RTCStream
-import live.videosdk.rtc.android.VideoView
-import live.videosdk.rtc.android.listeners.ParticipantEventListener
-import videosdk.org.webrtc.VideoTrack
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
+import live.videosdk.client.Participant
+import live.videosdk.client.VideoSDKVideoView
 
 @Composable
 fun ParticipantVideoView(
     participant: Participant
 ) {
-        var isVideoEnabled by remember { mutableStateOf(false) }
-        // Remember the event listener to prevent recreation on each recomposition
-        val eventListener = remember(participant) {
-            object : ParticipantEventListener() {
-                override fun onStreamEnabled(stream: RTCStream) {
-                    if (stream.kind == MediaType.VIDEO) {
-                        isVideoEnabled = true
-                    }
-                }
-                override fun onStreamDisabled(stream: RTCStream) {
-                    if (stream.kind == MediaType.VIDEO) {
-                        isVideoEnabled = false
-                    }
+    // The tile follows the participant's camera and name as they change
+    val cameras by participant.cameras.collectAsState()
+    val name by participant.name.collectAsState()
+
+    Box(
+        modifier = Modifier.fillMaxWidth()
+            .height(200.dp)
+            .background(Color.DarkGray)
+    ) {
+        // VideoSDKVideoView is a classic View, so it is wrapped in AndroidView
+        var videoView by remember { mutableStateOf<VideoSDKVideoView?>(null) }
+        AndroidView(
+            factory = { context -> VideoSDKVideoView(context).also { videoView = it } },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // attach() and detach() are suspend functions. Attached once: the SDK shows the camera whenever it is on
+        videoView?.let { view ->
+            LaunchedEffect(participant, view) {
+                try {
+                    participant.attach(view)
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { participant.detach(view) }
                 }
             }
         }
 
-        // Add and remove the event listener using side effects
-        DisposableEffect(participant, eventListener) {
-            participant.addEventListener(eventListener)
-            onDispose { participant.removeEventListener(eventListener) }
-        }
-
-        // Initial video state check
-        LaunchedEffect(participant) {
-            val hasVideoStream = participant.streams.any { (_, stream) ->
-                stream.kind == MediaType.VIDEO
+        if (cameras.none { it.on }) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .background(Color.DarkGray),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = "Camera Off", color = Color.White)
             }
-            isVideoEnabled = hasVideoStream
         }
 
         Box(
-            modifier = Modifier.fillMaxWidth()
-                .height(200.dp)
-                .background(if (isVideoEnabled) Color.DarkGray else Color.Gray)
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color(0x99000000))
+                .padding(4.dp)
         ) {
-            AndroidView(
-                factory = { context ->
-                    VideoView(context).apply {
-                        for ((_, stream) in participant.streams) {
-                            if (stream.kind == MediaType.VIDEO) {
-                                val videoTrack = stream.track as VideoTrack
-                                addTrack(videoTrack)
-                                isVideoEnabled = true
-                            }
-                        }
-                    }
-                },
-                update = { videoView ->
-                    // Handle video track updates only
-                    // The event listener is now managed separately
-                    for ((_, stream) in participant.streams) {
-                        if (stream.kind == MediaType.VIDEO) {
-                            val videoTrack = stream.track as VideoTrack
-                            videoView.addTrack(videoTrack)
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
+            Text(
+                text = name,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.Center)
             )
-
-            if (!isVideoEnabled) {
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                        .background(Color.DarkGray),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "Camera Off", color = Color.White)
-                }
-            }
-
-            Box(
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color(0x99000000))
-                    .padding(4.dp)
-            ) {
-                Text(
-                    text = participant.displayName,
-                    color = Color.White,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
         }
-
+    }
 }
 
 @Composable
@@ -132,8 +97,9 @@ fun ParticipantsGrid(
         modifier = modifier.fillMaxWidth()
             .padding(8.dp)
     ) {
-        items(participants.size) { index ->
-            ParticipantVideoView(participant = participants[index])
+        // Keyed by participant id so a tile is never reused for someone else
+        items(participants, key = { it.id }) { participant ->
+            ParticipantVideoView(participant)
         }
     }
 }

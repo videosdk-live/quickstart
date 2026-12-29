@@ -1,203 +1,199 @@
 package com.example.videosdk_android_modes_quickstart.model
 
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.videosdk_android_modes_quickstart.StreamingMode
+import com.example.videosdk_android_modes_quickstart.tokenAllowsPublishing
+import com.example.videosdk_android_modes_quickstart.MainApplication
+import com.example.videosdk_android_modes_quickstart.StreamingRole
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.Room
-import live.videosdk.rtc.android.VideoSDK
-import live.videosdk.rtc.android.lib.LeaveReason
-import live.videosdk.rtc.android.lib.Mode
-import live.videosdk.rtc.android.lib.VideoSDKException
-import live.videosdk.rtc.android.listeners.RoomEventListener
+import live.videosdk.client.EventsFrom
+import live.videosdk.client.Participant
+import live.videosdk.client.ReceiveQuality
+import live.videosdk.client.Room
+import live.videosdk.client.RoomOptions
+import live.videosdk.client.VideoSDK
+import live.videosdk.client.VideoSDKException
 
+// Holds the stream state the screen draws, collected from the SDK's fields and streams.
 class StreamViewModel : ViewModel() {
+    private val me = VideoSDK.me
     private var stream: Room? = null
-    private var appContext: Context? = null
-    var isConferenceMode by mutableStateOf(true)
-    val currentParticipants = mutableStateListOf<Participant>()
+    private var streamJobs: Job? = null
+    private var joining = false
+    private var leaving = false
 
-    var localParticipantId by mutableStateOf("")
+    // Kept from the first join, to rejoin when you switch role
+    private lateinit var app: MainApplication
+    private lateinit var streamId: String
+
+    var currentParticipants by mutableStateOf<List<Participant>>(emptyList())
         private set
 
     var isStreamLeft by mutableStateOf(false)
         private set
 
-    var currentMode by mutableStateOf(StreamingMode.SendAndReceive)
+    // Follows your token's grant once joined: canPublish sends and receives, otherwise receives only
+    var currentRole by mutableStateOf(StreamingRole.Audience)
         private set
 
     var isJoined by mutableStateOf(false)
         private set
 
-    fun initStream(context: Context, token: String, streamId: String, mode: StreamingMode) {
-        appContext = context.applicationContext
-        currentMode = mode
-        if (stream == null) {
-            stream = try {
-                VideoSDK.createRoom(
-                    roomId = streamId,
-                    token = token,
-                    participantName = "John Doe",
-                    // an audience member who switches to host gets the mic and camera asked for here
-                    micEnabled = true,
-                    camEnabled = true,
-                    mode = if (mode == StreamingMode.SendAndReceive) Mode.SEND_AND_RECV else Mode.RECV_ONLY,
-                    multiStream = true,
-                )
-            } catch (e: VideoSDKException) {
-                showError(e)
-                return
+    // Set by the SDK; StreamingScreen shows it as a Toast
+    var errorMessage by mutableStateOf<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            // Your leave, a host removing you, or the stream ending. A role switch clears `stream` first.
+            me.roomLeft.collect {
+                if (it.room === stream) {
+                    clearStream()
+                    isStreamLeft = true
+                }
             }
         }
-        val stream = stream!!
-        // onRoomJoined can fire before join() returns, so add the listener first
-        stream.addEventListener(roomEventListener)
-        isJoined = true
         viewModelScope.launch {
-            try {
-                stream.join()
-            } catch (e: VideoSDKException) {
-                showError(e)
-                stream.removeAllEventListeners()
-                this@StreamViewModel.stream = null
-                isJoined = false
-            }
+            VideoSDK.errors.collect { event -> errorMessage = "Error: ${event.error.code}" }
         }
     }
 
-    private val roomEventListener: RoomEventListener = object : RoomEventListener() {
-        override fun onRoomJoined(switchRoomId: String?) {
-            stream?.let {
-                if (it.localParticipant.mode != Mode.RECV_ONLY) {
-                    if (!currentParticipants.contains(it.localParticipant)) {
-                        currentParticipants.add(it.localParticipant)
-                    }
+    fun initStream(app: MainApplication, streamId: String, role: StreamingRole) {
+        if (joining || stream != null) return
+        joining = true
+        this.app = app
+        this.streamId = streamId
+        val token = if (role == StreamingRole.Host) app.hostToken else app.audienceToken
+        viewModelScope.launch {
+            join(token)
+            joining = false
+        }
+    }
+
+    // Joins the stream; the token's grant decides what you may do
+    private suspend fun join(token: String) {
+        // Turned on before the join, so they go out with it
+        val publishes = tokenAllowsPublishing(token)
+        if (publishes) {
+            setCamera(true)
+            setMic(true)
+        }
+        val room = try {
+            me.setName("John Doe")
+            me.join(
+                streamId,
+                token,
+                RoomOptions(
+                    autoSubscribe = true,
+                    defaultReceiveQuality = ReceiveQuality.HIGH,
+                    // only the people who can publish are listed
+                    eventsFrom = setOf(EventsFrom.WHO_CAN_PUBLISH)
+                )
+            )
+        } catch (e: VideoSDKException) {
+            errorMessage = "Could not join: ${e.code}"
+            // A failed join has no room to leave, so turn off what was turned on
+            if (publishes) {
+                setCamera(false)
+                setMic(false)
+            }
+            isJoined = false
+            if (leaving) isStreamLeft = true
+            return
+        }
+        stream = room
+
+        // Back was pressed while joining: leave now that there is a stream to leave
+        if (leaving) {
+            room.leave()
+            return
+        }
+        currentRole = if (room.grant.value.canPublish) StreamingRole.Host else StreamingRole.Audience
+        isJoined = true
+        watch(room)
+    }
+
+    // Updates the list when your grant or the people in the stream change
+    private fun watch(room: Room) {
+        streamJobs = viewModelScope.launch {
+            launch {
+                room.grant.collect { grant ->
+                    currentRole = if (grant.canPublish) StreamingRole.Host else StreamingRole.Audience
+                    showParticipants(room)
                 }
-                localParticipantId = it.localParticipant.id
             }
+            launch { room.participants.collect { showParticipants(room) } }
         }
+    }
 
-        override fun onRoomLeft(reason: LeaveReason) {
-            currentParticipants.clear()
-            stream = null
-            isStreamLeft = true
+    // Publishers only: you first if you can publish, then the others
+    private fun showParticipants(room: Room) {
+        val own = if (room.grant.value.canPublish) listOf<Participant>(me) else emptyList()
+        currentParticipants = own + room.participants.value
+    }
+
+    private suspend fun setMic(on: Boolean) {
+        try {
+            me.setMic(on = on)
+        } catch (e: VideoSDKException) {
+            errorMessage = "Mic failed: ${e.code}"
         }
+    }
 
-        override fun onParticipantJoined(participant: Participant) {
-            if (participant.mode != Mode.RECV_ONLY) {
-                currentParticipants.add(participant)
-            }
-        }
-
-        override fun onParticipantLeft(participant: Participant, reason: LeaveReason) {
-            currentParticipants.removeAll { it.id == participant.id }
-        }
-
-        override fun onParticipantModeChanged(participantId: String, mode: Mode) {
-            val participant = if (stream?.localParticipant?.id == participantId) {
-                stream?.localParticipant
-            } else {
-                stream?.participants?.get(participantId)
-            }
-
-            participant?.let {
-                when (mode) {
-                    Mode.RECV_ONLY -> {
-                        currentParticipants.remove(it)
-                    }
-                    Mode.SEND_AND_RECV -> {
-                        if (!currentParticipants.contains(it)) {
-                            currentParticipants.add(it)
-                        }
-                    }
-                    else -> {}
-                }
-            }
+    private suspend fun setCamera(on: Boolean) {
+        try {
+            me.setCamera(on = on)
+        } catch (e: VideoSDKException) {
+            errorMessage = "Camera failed: ${e.code}"
         }
     }
 
     fun toggleMic() {
-        val stream = stream ?: return
-        viewModelScope.launch {
-            try {
-                if (stream.isMicEnabled) stream.muteMic() else stream.unmuteMic()
-            } catch (e: VideoSDKException) {
-                showError(e)
-            }
-        }
+        if (stream == null || leaving) return
+        viewModelScope.launch { setMic(me.microphones.value.none { it.on }) }
     }
 
     fun toggleWebcam() {
-        val stream = stream ?: return
-        viewModelScope.launch {
-            try {
-                if (stream.isCamEnabled) stream.disableCam() else stream.enableCam()
-            } catch (e: VideoSDKException) {
-                showError(e)
-            }
-        }
+        if (stream == null || leaving) return
+        viewModelScope.launch { setCamera(me.cameras.value.none { it.on }) }
     }
 
+    // leave() also turns off the camera and mic; me.roomLeft then closes the screen
     fun leaveStream() {
-        currentParticipants.clear()
-        stream?.let {
-            it.removeAllEventListeners()
-            viewModelScope.launch {
-                try {
-                    it.leave()
-                } catch (e: VideoSDKException) {
-                    // 3035: the join never completed, 3054: already left
-                }
-            }
+        if (leaving) return
+        leaving = true
+        val room = stream
+        if (room != null) {
+            viewModelScope.launch { room.leave() }
+        } else if (!joining) {
+            isStreamLeft = true
         }
-        stream = null
-        isStreamLeft = true
-        isJoined = false
+        // Still joining: join() leaves as soon as it returns
     }
 
-    fun toggleMode() {
-        val stream = stream ?: return
-        val newMode = if (currentMode == StreamingMode.SendAndReceive) {
-            StreamingMode.ReceiveOnly
-        } else {
-            StreamingMode.SendAndReceive
-        }
+    // Switches role: leaves, then rejoins the same stream with the other token
+    fun toggleRole() {
+        val room = stream ?: return
+        if (joining || leaving) return
+        joining = true
+        val token = if (room.grant.value.canPublish) app.audienceToken else app.hostToken
+        clearStream()
         viewModelScope.launch {
-            try {
-                // Going back to SEND_AND_RECV turns the mic and camera back on as they were,
-                // so there is no enableCam() / unmuteMic() to call here.
-                stream.changeMode(if (newMode == StreamingMode.SendAndReceive) Mode.SEND_AND_RECV else Mode.RECV_ONLY)
-            } catch (e: VideoSDKException) {
-                showError(e)
-                return@launch
-            }
-            isConferenceMode = newMode == StreamingMode.SendAndReceive
-
-            // Rebuild the list for the new mode
-            currentParticipants.clear()
-            // Add back all non-viewer participants
-            stream.participants.values.forEach { participant ->
-                if (participant.mode != Mode.RECV_ONLY) {
-                    currentParticipants.add(participant)
-                }
-            }
-            // Add local participant only if in SEND_AND_RECV mode
-            if (newMode == StreamingMode.SendAndReceive) {
-                currentParticipants.add(stream.localParticipant)
-            }
-            currentMode = newMode
+            room.leave()
+            // A new id, so the rejoin takes the new token's grant instead of the previous session's
+            me.setId(java.util.UUID.randomUUID().toString().take(8))
+            join(token)
+            joining = false
         }
     }
 
-    // SDK errors from a call this screen made; onError can arrive off the main thread, these do not
-    private fun showError(e: VideoSDKException) {
-        appContext?.let { Toast.makeText(it, "${e.code} ${e.name}: ${e.message}", Toast.LENGTH_SHORT).show() }
+    private fun clearStream() {
+        stream = null
+        streamJobs?.cancel()
+        streamJobs = null
+        currentParticipants = emptyList()
     }
 }

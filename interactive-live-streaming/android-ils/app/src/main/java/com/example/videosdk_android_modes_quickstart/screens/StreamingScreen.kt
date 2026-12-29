@@ -4,6 +4,8 @@ package com.example.videosdk_android_modes_quickstart.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +28,8 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.videosdk_android_modes_quickstart.MainApplication
 import com.example.videosdk_android_modes_quickstart.R
-import com.example.videosdk_android_modes_quickstart.StreamingMode
+import com.example.videosdk_android_modes_quickstart.StreamingRole
+import com.example.videosdk_android_modes_quickstart.tokenAllowsPublishing
 import com.example.videosdk_android_modes_quickstart.model.StreamViewModel
 import com.example.videosdk_android_modes_quickstart.componenets.MyAppButton
 import com.example.videosdk_android_modes_quickstart.componenets.MySpacer
@@ -37,21 +40,33 @@ import com.example.videosdk_android_modes_quickstart.componenets.ParticipantsGri
 @Composable
 fun StreamingScreen(viewModel: StreamViewModel, navController: NavController,
     streamId: String,
-    mode: StreamingMode,
+    role: StreamingRole,
     context: Context
 ) {
     val app = context.applicationContext as MainApplication
     val isStreamLeft = viewModel.isStreamLeft
-    val currentMode = viewModel.currentMode
+    val currentRole = viewModel.currentRole
     val isJoined = viewModel.isJoined
 
     LaunchedEffect(isStreamLeft) {
         if (isStreamLeft) {
-            navController.navigate("join_screen") }
+            navController.popBackStack("join_screen", inclusive = false) }
+    }
+
+    // Back leaves the stream, the same as the Leave button
+    BackHandler { viewModel.leaveStream() }
+
+    // Show SDK errors as a Toast
+    viewModel.errorMessage?.let { message ->
+        LaunchedEffect(message) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.errorMessage = null
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Header(streamId, currentMode)
+        // Before joining, the header shows what you picked
+        Header(streamId, if (isJoined) currentRole else role)
         MySpacer()
         ParticipantsGrid(
             participants = viewModel.currentParticipants,
@@ -59,18 +74,19 @@ fun StreamingScreen(viewModel: StreamViewModel, navController: NavController,
         )
         MySpacer()
         MediaControlButtons(
-            onJoinClick = { viewModel.initStream(context, app.sampleToken, streamId, mode)},
+            onJoinClick = { viewModel.initStream(app, streamId, role) },
             onMicClick = { viewModel.toggleMic() },
             onCamClick = { viewModel.toggleWebcam()},
-            onModeToggleClick = { viewModel.toggleMode() },
-            showMediaControls = currentMode == StreamingMode.SendAndReceive,
-            currentMode = currentMode,
+            onRoleToggleClick = { viewModel.toggleRole() },
+            showMediaControls = currentRole == StreamingRole.Host,
+            canSwitch = currentRole == StreamingRole.Host || tokenAllowsPublishing(app.hostToken),
+            currentRole = currentRole,
             onLeaveClick = { viewModel.leaveStream() },
             isJoined = isJoined )
     }
 }
 @Composable
-fun Header(streamId: String, mode: StreamingMode) {
+fun Header(streamId: String, role: StreamingRole) {
     val context = LocalContext.current
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
@@ -99,8 +115,8 @@ fun Header(streamId: String, mode: StreamingMode) {
                     }
                 }
                 Row {
-                    MyText("Mode: ", 20.sp)
-                    MyText(mode.name, 18.sp)
+                    MyText("You are: ", 20.sp)
+                    MyText(role.name, 18.sp)
                 }
             }
         }
@@ -112,11 +128,12 @@ fun MediaControlButtons(
     onJoinClick: () -> Unit,
     onMicClick: () -> Unit,
     onCamClick: () -> Unit,
-    onModeToggleClick: () -> Unit,
+    onRoleToggleClick: () -> Unit,
     onLeaveClick: () -> Unit,
     showMediaControls: Boolean = true,
-    currentMode: StreamingMode,
-    isJoined: Boolean
+    currentRole: StreamingRole,
+    isJoined: Boolean,
+    canSwitch: Boolean
 ) {
     Column( modifier = Modifier.fillMaxWidth()
                         .padding(6.dp),
@@ -143,11 +160,12 @@ fun MediaControlButtons(
             if (isJoined) {
                 MyAppButton(onLeaveClick, "Leave")
                 MyAppButton(
-                    task = onModeToggleClick,
-                    buttonName = if (currentMode == StreamingMode.SendAndReceive)
+                    task = onRoleToggleClick,
+                    buttonName = if (currentRole == StreamingRole.Host)
                         "Switch to Audience"
                     else
-                        "Switch to Host"
+                        "Switch to Host",
+                    enabled = canSwitch
                 )
             }
         }

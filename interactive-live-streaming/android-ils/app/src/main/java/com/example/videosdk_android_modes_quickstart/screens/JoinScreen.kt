@@ -19,9 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.example.videosdk_android_modes_quickstart.MainApplication
-import com.example.videosdk_android_modes_quickstart.StreamingMode
+import com.example.videosdk_android_modes_quickstart.StreamingRole
 import com.example.videosdk_android_modes_quickstart.componenets.MyAppButton
 import com.example.videosdk_android_modes_quickstart.model.NetworkManager
+import com.example.videosdk_android_modes_quickstart.tokenAllowsPublishing
 
 
 @Composable
@@ -29,7 +30,8 @@ fun JoinScreen(
     navController: NavController, context: Context
 ) {
     val app = context.applicationContext as MainApplication
-    val token = app.sampleToken
+    val token = app.hostToken
+    val canHost = tokenAllowsPublishing(token)
     Box(
         modifier = Modifier.fillMaxSize()
             .padding(8.dp),
@@ -41,10 +43,10 @@ fun JoinScreen(
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
             var input by rememberSaveable { mutableStateOf("") }
-            CreateStreamBtn(navController, token)
+            CreateStreamBtn(navController, token, canHost)
             Text(text = "OR")
             InputStreamId(input) { updateInput -> input = updateInput }
-            JoinHostBtn(navController, input)
+            JoinHostBtn(navController, input, canHost)
             JoinAudienceBtn(navController, input)
         }
     }
@@ -52,30 +54,30 @@ fun JoinScreen(
 
 
 @Composable
-fun JoinHostBtn(navController: NavController, streamId: String) {
+fun JoinHostBtn(navController: NavController, streamId: String, enabled: Boolean) {
     MyAppButton({
         if (streamId.isNotEmpty()) {
-            navController.navigate("stream_screen?streamId=$streamId&mode=${StreamingMode.SendAndReceive.name}")
+            navController.navigate("stream_screen?streamId=$streamId&role=${StreamingRole.Host.name}")
         }
-    }, "Join as Host")
+    }, "Join as Host", enabled)
 }
 
 @Composable
 fun JoinAudienceBtn(navController: NavController, streamId: String) {
     MyAppButton({
         if (streamId.isNotEmpty()) {
-            navController.navigate("stream_screen?streamId=$streamId&mode=${StreamingMode.ReceiveOnly.name}")
+            navController.navigate("stream_screen?streamId=$streamId&role=${StreamingRole.Audience.name}")
         }
     }, "Join as Audience")
 }
 
 @Composable
-fun CreateStreamBtn(navController: NavController, token: String) {
+fun CreateStreamBtn(navController: NavController, token: String, enabled: Boolean) {
     MyAppButton({
         NetworkManager.createStreamId(token) { streamId ->
-            navController.navigate("stream_screen?streamId=$streamId&mode=${StreamingMode.SendAndReceive.name}")
+            navController.navigate("stream_screen?streamId=$streamId&role=${StreamingRole.Host.name}")
         }
-    }, "Create Stream")
+    }, "Create Stream", enabled)
 }
 
 @Composable

@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.sp
 
 
 @Composable
-fun MyAppButton(task: () -> Unit, buttonName: String) {
-    Button(onClick = task) {
+fun MyAppButton(task: () -> Unit, buttonName: String, enabled: Boolean = true) {
+    Button(onClick = task, enabled = enabled) {
         Text(text = buttonName) }
 }
 
