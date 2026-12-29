@@ -2,21 +2,23 @@ import { VideoView, useParticipant } from "@videosdk.live/react-sdk";
 
 // Step 4: Show the participants
 export function ParticipantView({ participant }) {
-  const { name, camera, mic } = useParticipant(participant);
+  const { name, cameras, microphones } = useParticipant(participant);
+  const cameraOn = cameras.some((camera) => camera.on);
+  const micOn = microphones.some((microphone) => microphone.on);
 
   return (
     <div>
       <p>
-        Participant: {name} | Webcam: {camera === "live" ? "ON" : "OFF"} | Mic:{" "}
-        {mic === "live" ? "ON" : "OFF"}
+        Participant: {name} | Webcam: {cameraOn ? "ON" : "OFF"} | Mic:{" "}
+        {micOn ? "ON" : "OFF"}
       </p>
-      {/* Hidden only while the camera is off or muted: hiding stops the video, and paused or frozen video comes back by itself */}
+      {/* Hidden only while the camera is off: hiding stops the video. The call's sound plays by itself. */}
       <VideoView
         participant={participant}
         style={{
           height: "200px",
           width: "300px",
-          display: camera === "off" || camera === "muted" ? "none" : undefined,
+          display: cameraOn ? undefined : "none",
         }}
       />
     </div>

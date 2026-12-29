@@ -16,8 +16,8 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 ### Prerequisites
 
-- React Js 16 or later
-- Node 10 or later
+- React 18 or later
+- Node.js 20.19 or later
 - Valid [Video SDK Account](https://app.videosdk.live/signup)
 
 ## Run the Sample App
@@ -28,7 +28,7 @@ Clone the repository to your local environment.
 
 ```js
 git clone https://github.com/videosdk-live/quickstart.git
-cd quickstart/react
+cd quickstart/react-rtc
 ```
 
 ### Step 2: Update the `APIService.js` file.
@@ -58,7 +58,7 @@ npm run dev
 - `Room` - A Room represents Real time audio and video communication.
 - `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
 - `Participant` - Participant represents someone who is attending the room's session, `me` (from `useMe`) represents self (You), for this self, other participants are `remote participants`.
-- `Media` - A participant's camera and mic, each with a state such as `"live"` or `"off"`. `VideoView` shows a participant's camera.
+- `Media` - A participant's `cameras` and `microphones`, one entry per device, each with `on` (is it on?) and `state` (such as `"live"` or `"muted"`). `VideoView` shows a participant's camera; the call's sound plays by itself.
 
 <br/>
 
@@ -114,11 +114,11 @@ const onClick = async () => {
 ## [Enable/Disable Local Webcam](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/handling-media/on-off-camera)
 
 ```js
-const { camera, setCamera } = useMe();
+const { cameras, setCamera } = useMe();
 
-const onClick = () => {
+const onClick = async () => {
   // Enable/Disable Webcam in Room
-  setCamera(camera !== "live");
+  await setCamera(!cameras.some((camera) => camera.on));
 };
 ```
 
@@ -127,12 +127,19 @@ const onClick = () => {
 ## [Mute/Unmute Local Audio](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/handling-media/mute-unmute-mic)
 
 ```js
-const { mic, setMic } = useMe();
+const { microphones, setMic } = useMe();
 
-const onClick = () => {
+const onClick = async () => {
   // Enable/Disable Mic in Room
-  setMic(mic !== "live");
+  await setMic(!microphones.some((microphone) => microphone.on));
 };
+```
+
+The token's grant decides what you may do, so the app shows these buttons only with `canPublish`:
+
+```js
+const { grant } = useRoom();
+const canPublish = grant?.canPublish;
 ```
 
 <br/>
@@ -161,11 +168,12 @@ By registering callback handlers, VideoSDK sends callbacks to the client app whe
 
 ```js
 function onRoomLeft() {
-  // This event will be emitted when a localParticipant(you) left the room.
+  // This event will be emitted when you left the room.
   console.log("onRoomLeft");
 }
 
-const { id, room, participants } = useRoom({ onRoomLeft });
+useMe({ onRoomLeft });
+const { id, room } = useRoom();
 
 useEffect(() => {
   // There is no onRoomJoined: you have joined once `room` is no longer null.

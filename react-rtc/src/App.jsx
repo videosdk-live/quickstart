@@ -1,12 +1,21 @@
 import "./App.css";
-import { useState } from "react";
-import { RoomProvider } from "@videosdk.live/react-sdk";
+import { useEffect, useState } from "react";
+import { RoomProvider, VideoSDK } from "@videosdk.live/react-sdk";
 import { authToken, createRoom } from "./APIService";
 import { JoinScreen } from "./JoinScreen";
 import { RoomView } from "./RoomView";
 
 function App() {
   const [roomId, setRoomId] = useState(null);
+
+  // Failures with no call to reject, such as a camera that would not start
+  useEffect(
+    () =>
+      VideoSDK.errors.subscribe(({ error }) => {
+        console.error("VideoSDK error", error.code);
+      }),
+    []
+  );
 
   const getRoomAndToken = async (id) => {
     if (!authToken) {
@@ -15,8 +24,12 @@ function App() {
     }
     // Step 1: Create a room
     // No Room Id entered: create a new room.
-    const roomId = id ? id : await createRoom({ token: authToken });
-    setRoomId(roomId);
+    try {
+      const roomId = id ? id : await createRoom({ token: authToken });
+      setRoomId(roomId);
+    } catch (error) {
+      console.error("Failed to create room", error.message);
+    }
   };
 
   const onRoomLeave = () => {

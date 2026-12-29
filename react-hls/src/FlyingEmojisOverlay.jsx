@@ -1,4 +1,4 @@
-import { usePubSub } from "@videosdk.live/react-sdk";
+import { useMessages } from "@videosdk.live/react-sdk";
 import React, { useEffect, useRef, useCallback } from "react";
 
 const EMOJI_MAP = {
@@ -11,19 +11,6 @@ const EMOJI_MAP = {
 };
 
 const FlyingEmojisOverlay = ({}) => {
-  const pubsubData = usePubSub("REACTION", {
-    onMessageReceived: ({ message }) => {
-      console.log(message);
-      handleReceiveFlyingEmoji(message);
-    },
-  });
-
-  const pubsubDataRef = useRef(pubsubData);
-
-  useEffect(() => {
-    pubsubDataRef.current = pubsubData;
-  }, [pubsubData]);
-
   const overlayRef = useRef();
 
   // -- Handlers
@@ -68,16 +55,19 @@ const FlyingEmojisOverlay = ({}) => {
     [handleDisplayFlyingEmoji]
   );
 
-  // Listen to window events to show local user emojis and send the emoji to all participants on the call
+  // Everyone else's reactions arrive as messages; past ones are not replayed
+  useMessages(
+    "REACTION",
+    {
+      onDataReceived: ({ message }) => handleReceiveFlyingEmoji(message.text),
+    },
+    { oldMessageLimit: 0 }
+  );
+
+  // Your own reaction comes as a window event, from the button that sent it
   useEffect(() => {
     function handleSendFlyingEmoji(e) {
-      const { emoji } = e.detail;
-      // console.log(`⭐ Sending flying emoji: ${emoji}`);
-
-      if (emoji) {
-        pubsubDataRef.current.publish(emoji);
-      }
-      handleDisplayFlyingEmoji(emoji);
+      handleDisplayFlyingEmoji(e.detail.emoji);
     }
 
     window.addEventListener("reaction_added", handleSendFlyingEmoji);

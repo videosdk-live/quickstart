@@ -16,8 +16,8 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 ### Prerequisites
 
-- React Js 16 or later
-- Node 10 or later
+- React 18 or later
+- Node.js 20.19 or later
 - Valid [Video SDK Account](https://app.videosdk.live/signup)
 
 ## Run the Sample App
@@ -27,13 +27,13 @@ At Video SDK, we’re building tools to help companies create world-class collab
 Clone the repository to your local environment.
 
 ```js
-git clone https://github.com/videosdk-live/quickstart-hls.git
-cd quickstart/react
+git clone https://github.com/videosdk-live/quickstart.git
+cd quickstart/react-hls
 ```
 
-### Step 2: Update the `API.js` file.
+### Step 2: Update the `src/API.js` file.
 
-Update the `API.js` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Set `authToken` (host) and `audienceToken` (audience) in `src/API.js` to tokens generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
 
 ### Step 3: Install the dependecies
 
@@ -55,13 +55,10 @@ npm run dev
 
 ## Key Concepts
 
-- `Meeting` - A Meeting represents Real time audio and video communication.
-
-  **`Note : Don't confuse with Room and Meeting keyword, both are same thing 😃`**
-
-- `Sessions` - A particular duration you spend in a given meeting is a referred as session, you can have multiple session of a particular meetingId.
-- `Participant` - Participant represents someone who is attending the meeting's session, `local partcipant` represents self (You), for this self, other participants are `remote participants`.
-- `Stream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
+- `Room` - A Room represents Real time audio and video communication.
+- `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
+- `Participant` - Participant represents someone who is attending the room's session, `me` (from `useMe`) represents self (You), for this self, other participants are `remote participants`.
+- `Media` - A participant's `cameras` and `microphones`, one entry per device, each with `on` (is it on?) and `state` (such as `"live"` or `"muted"`). `VideoView` shows a participant's camera; the call's sound plays by itself.
 
 <br/>
 
@@ -79,40 +76,52 @@ Token is used to create and validate a meeting using API and also initialise a m
 
 <br/>
 
-## API: Create and Validate meeting
+## API: Create and Validate room
 
-- `create meeting` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create meeting.
-- `validate meeting`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the meetingId.
+- `create room` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create room.
+- `validate room`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the roomId.
 
 <br/>
 
-## [Initialize a Meeting](https://docs.videosdk.live/react/api/sdk-reference/meeting-provider)
+## [Initialize a Room](https://docs.videosdk.live/react/api/sdk-reference/meeting-provider)
 
-- You can initialize the meeting using `MeetingProvider`. Meeting Provider simplifies configuration of meeting with by wrapping up core logic with `react-context`.
+- `RoomProvider` shares a room with the hooks in every component below it. `join()` from `useRoom` joins it, and rejects with a `VideoSDKError` if the room cannot be joined.
 
 ```js
-<MeetingProvider
-  config={{
-    meetingId: "meeting-id",
-    micEnabled: true,
-    webcamEnabled: true,
-    name: "Participant Name",
-  }}
+<RoomProvider
+  roomId={"room-id"}
   token={"token"}
-  joinWithoutUserInteraction // Boolean
-></MeetingProvider>
+  name="Participant Name"
+  micEnabled
+  cameraEnabled
+  roomOptions={{ autoSubscribe: true }}
+>
+  <Room />
+</RoomProvider>
 ```
+
+<br/>
+
+## Host and Audience
+
+The token's grant decides what you may do. Set both tokens in `src/API.js`: the host token needs `canPublish`, `canSubscribe` and `canToggleHls`, the audience token `canSubscribe` only. Add `canModerateMedia` to the host token if the host should be pinned in the live stream's layout; without it the app does not pin.
+
+```js
+const { grant } = useRoom();
+const isHost = grant?.canPublish;
+```
+
+A host can ask someone in the audience to join the live stream. To accept, the app leaves and joins again with the host token.
 
 <br/>
 
 ## [Enable/Disable Local Webcam](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/handling-media/on-off-camera)
 
 ```js
-const { toggleWebcam } = useMeeting();
+const { cameras, setCamera } = useMe();
 
-const onClick = () => {
-  // Enable/Disable Webcam in Meeting
-  toggleWebcam();
+const onClick = async () => {
+  await setCamera(!cameras.some((camera) => camera.on));
 };
 ```
 
@@ -121,68 +130,48 @@ const onClick = () => {
 ## [Mute/Unmute Local Audio](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/handling-media/mute-unmute-mic)
 
 ```js
-const { toggleMic } = useMeeting();
+const { microphones, setMic } = useMe();
 
-const onClick = () => {
-  // Enable/Disable Mic in Meeting
-  toggleMic();
+const onClick = async () => {
+  await setMic(!microphones.some((microphone) => microphone.on));
 };
 ```
 
 <br/>
 
-## [Leave or End Meeting](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## HLS
+
+`hls` from `useRoom` holds the state of the stream; load `hls.urls.playbackUrl` once it is `live` and `playable`.
 
 ```js
-const { leave, end } = useMeeting();
-
-const onClick = () => {
-  // Leave Meeting
-  leave();
-
-  //End Meeting
-  end();
-};
+const { hls, startHls, stopHls } = useRoom();
 ```
 
 <br/>
 
-## [Meeting Event callbacks](https://docs.videosdk.live/react/api/sdk-reference/use-meeting/events)
-
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the meeting after a user joins.
+## [Leave or End Room](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
 
 ```js
-function onMeetingJoined() {
-  // This event will be emitted when a localParticipant(you) successfully joined the meeting.
-  console.log("onMeetingJoined");
-}
-function onMeetingLeft() {
-  // This event will be emitted when a localParticipant(you) left the meeting.
-  console.log("onMeetingLeft");
-}
+const { leave, end } = useRoom();
 
-function onHlsStateChanged(data) {
-  const { status } = data;
+// Leave the room
+await leave();
 
-  if (status === Constants.hlsEvents.HLS_STARTING) {
-    console.log("Meeting HLS is starting");
-  } else if (status === Constants.hlsEvents.HLS_STARTED) {
-    console.log("Meeting HLS is started");
-  } else if (status === Constants.hlsEvents.HLS_PLAYABLE) {
-    console.log("Meeting HLS is started");
-  } else if (status === Constants.hlsEvents.HLS_STOPPING) {
-    console.log("Meeting HLS is stopping");
-  } else if (status === Constants.hlsEvents.HLS_STOPPED) {
-    console.log("Meeting HLS is stopped");
-  } else {
-    //
-  }
-}
+// End it for everyone
+await end();
+```
 
-const { meetingId, meeting, localParticipant } = useMeeting({
-  onMeetingJoined,
-  onMeetingLeft,
-  onHlsStateChanged,
+<br/>
+
+## [Room Event callbacks](https://docs.videosdk.live/react/api/sdk-reference/use-meeting/events)
+
+```js
+useMe({
+  onRoomLeft: () => console.log("you left the room"),
+});
+
+useRoom({
+  onParticipantJoined: ({ participant }) => console.log(participant.id),
 });
 ```
 

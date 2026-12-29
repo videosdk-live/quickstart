@@ -3,25 +3,36 @@ import { useMe, useRoom } from "@videosdk.live/react-sdk";
 import { ParticipantView } from "./ParticipantView";
 
 function Controls({ onLeave }) {
-  const { camera, mic, setCamera, setMic } = useMe();
+  const { cameras, microphones, setCamera, setMic } = useMe();
+  // The token's grant decides which controls you get
+  const { grant } = useRoom();
 
   // Step 5: Toggle the mic and camera
-  // Only live counts as on, so a muted or frozen mic or camera turns back on.
-  const handleToggleMic = () =>
-    setMic(mic !== "live").catch((error) =>
-      console.error("Failed to toggle mic", error.code)
-    );
+  const handleToggleMic = async () => {
+    try {
+      await setMic(!microphones.some((microphone) => microphone.on));
+    } catch (error) {
+      console.error("Failed to toggle mic", error.code);
+    }
+  };
 
-  const handleToggleWebcam = () =>
-    setCamera(camera !== "live").catch((error) =>
-      console.error("Failed to toggle webcam", error.code)
-    );
+  const handleToggleWebcam = async () => {
+    try {
+      await setCamera(!cameras.some((camera) => camera.on));
+    } catch (error) {
+      console.error("Failed to toggle webcam", error.code);
+    }
+  };
 
   return (
     <div>
       <button onClick={onLeave}>Leave</button>
-      <button onClick={handleToggleMic}>toggleMic</button>
-      <button onClick={handleToggleWebcam}>toggleWebcam</button>
+      {grant?.canPublish && (
+        <>
+          <button onClick={handleToggleMic}>toggleMic</button>
+          <button onClick={handleToggleWebcam}>toggleWebcam</button>
+        </>
+      )}
     </div>
   );
 }
@@ -29,12 +40,13 @@ function Controls({ onLeave }) {
 export function RoomView(props) {
   const [joining, setJoining] = useState(false);
   const leaving = useRef(false);
-  const { me, setCamera, setMic } = useMe();
-  // participants is everyone else; you get the first tile.
   // A host removing you ends the call the same way as the Leave button.
-  const { room, participants, join, leave } = useRoom({
+  const { me, setCamera, setMic } = useMe({
     onRoomLeft: () => leaveRoom(),
   });
+  const { room, grant, participants, join, leave } = useRoom();
+  // participants is everyone else; if you can publish, you get the first tile.
+  const tiles = grant?.canPublish ? [me, ...participants] : participants;
 
   const joinRoom = async () => {
     setJoining(true);
@@ -84,7 +96,7 @@ export function RoomView(props) {
       {room ? (
         <div>
           <Controls onLeave={leaveRoom} />
-          {[me, ...participants].map((participant) => (
+          {tiles.map((participant) => (
             <ParticipantView participant={participant} key={participant.id} />
           ))}
         </div>
