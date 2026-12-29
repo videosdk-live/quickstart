@@ -19,7 +19,7 @@ class MainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // DEBUG shows what the SDK does while you build; without it the SDK logs at INFO.
-        MainScope().launch { VideoSDK.initialize(logLevel = LogLevel.DEBUG) }
+        MainScope().launch { VideoSDK.setLogLevel(LogLevel.DEBUG) }
     }
 }
 

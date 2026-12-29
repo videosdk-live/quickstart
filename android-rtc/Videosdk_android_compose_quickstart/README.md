@@ -72,10 +72,10 @@ Add the following permissions to `app/src/main/AndroidManifest.xml`.
 <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 ```
 
-Initialize the SDK once, for example in `Application.onCreate()`.
+To see what the SDK does while you build, set the log level, for example in `Application.onCreate()`. `setLogLevel` is a `suspend` function, so call it from a coroutine.
 
 ```kotlin
-VideoSDK.initialize(logLevel = LogLevel.DEBUG)
+MainScope().launch { VideoSDK.setLogLevel(LogLevel.DEBUG) }
 ```
 
 <br/>
