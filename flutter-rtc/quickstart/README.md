@@ -6,7 +6,7 @@
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This sample uses Flutter SDK **v5.0.0** and follows the [Flutter Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start). Upgrading your own app from v4? See the [Migration Guide](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/migration-guide).
+This sample uses Flutter SDK **6.0.0-beta.1** and follows the [Flutter Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start).
 
 ## Setup Guide
 
@@ -22,7 +22,7 @@ This sample uses Flutter SDK **v5.0.0** and follows the [Flutter Quick Start](ht
 - Valid Video SDK [Account](https://app.videosdk.live/)
 - Android: Android Studio, and an **arm64** Android device (Android 7.0 / API 24 or later) or an emulator with an **arm64-v8a** system image. x86 and x86_64 emulators are not supported.
 - iOS: macOS with Xcode, and an iPhone or iPad on **iOS 18.0** or later. The iOS Simulator works only on a Mac with Apple silicon.
-- Web, macOS and Windows are not supported by v5.0.0.
+- Web, macOS and Windows are not supported by the SDK.
 
 <br/>
 
@@ -93,13 +93,14 @@ Add the following permissions to `android/app/src/main/AndroidManifest.xml`.
 <uses-permission android:name="android.permission.WAKE_LOCK" />
 ```
 
-In `android/app/build.gradle.kts`, use Java 17, set `minSdk` to 24 or higher and build for arm64-v8a only:
+In `android/app/build.gradle.kts`, use Java 17, turn on core library desugaring, set `minSdk` to 24 or higher and build for arm64-v8a only:
 
 ```kotlin
 android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -108,6 +109,10 @@ android {
             abiFilters.add("arm64-v8a")
         }
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 ```
 
@@ -160,7 +165,7 @@ Token is used to create and validate a room using API and also initialise a room
 
 <br/>
 
-## [Join a Room](https://docs.videosdk.live/flutter/api/sdk-reference/videosdk-class/methods#createroom)
+## [Join a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/join-meeting)
 
 - You are `VideoSDK.me`. Turn on your camera and mic, set your name, then `join()` returns the `Room`. `autoSubscribe` receives everyone's audio and video.
 - On Android, the SDK does not ask for camera and microphone permission. Ask before you turn them on. `join()` throws a `VideoSDKException` if the room cannot be joined.
@@ -261,17 +266,18 @@ Streams on `VideoSDK.me` and `VideoSDK.errors` outlive the room, so cancel the `
 
 ## [Listen for Media Events](https://docs.videosdk.live/flutter/api/sdk-reference/participant-class/events)
 
-Each participant, you included, has its own media fields: `camera`, `mic` and `screen`, each off, live, muted, frozen or paused.
+Each participant, you included, has `cameras` and `microphones` lists, one entry per device, and `screen` for a screen share. Each camera and mic has `on` (is it on?) and `state`, such as `live` or `muted`.
 
 ```dart
-ValueListenableBuilder<MediaState>(
-  valueListenable: participant.camera,
-  // Rebuilds whenever the participant's camera changes
-  builder: (context, camera, _) => Text(camera.name),
+ValueListenableBuilder<List<Camera>>(
+  valueListenable: participant.cameras,
+  // Rebuilds whenever the participant's cameras change
+  builder: (context, cameras, _) =>
+      Text(cameras.any((camera) => camera.on) ? "Camera on" : "Camera off"),
 );
 
 // Or read it once
-participant.mic.value;
+participant.microphones.value.any((mic) => mic.on);
 ```
 
 Show a participant's camera with `VideoView(participant: participant)`.
