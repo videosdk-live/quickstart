@@ -12,7 +12,7 @@ This sample uses Flutter SDK **6.0.0-beta.1** and follows the [Flutter Quick Sta
 
 - Sign up on [VideoSDK](https://app.videosdk.live/) and visit [API Keys](https://app.videosdk.live/api-keys) section to get your API key and Secret key.
 
-- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-tokens)
+- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-token)
 
 <br/>
 
@@ -165,7 +165,7 @@ Token is used to create and validate a room using API and also initialise a room
 
 <br/>
 
-## [Join a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/join-meeting)
+## [Join a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/join-room)
 
 - You are `VideoSDK.me`. Turn on your camera and mic, set your name, then `join()` returns the `Room`. `autoSubscribe` receives everyone's audio and video.
 - On Android, the SDK does not ask for camera and microphone permission. Ask before you turn them on. `join()` throws a `VideoSDKException` if the room cannot be joined.
@@ -214,7 +214,7 @@ await VideoSDK.me.setCamera(false);
 
 <br/>
 
-## [Leave or End Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-room)
 
 ```dart
 // Only one participant will leave/exit the room; the rest of the participants will remain.

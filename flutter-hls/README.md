@@ -1,18 +1,18 @@
 # Video SDK for Flutter (Android and iOS)
 
-[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-ils)
+[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-hls)
 [![Discord](https://img.shields.io/discord/876774498798551130?label=Join%20on%20Discord)](https://discord.gg/bGZtAbwvab)
 [![Register](https://img.shields.io/badge/Contact-Know%20More-blue)](https://app.videosdk.live/signup)
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This sample uses Flutter SDK 6.0.0-beta.1 and follows the [HLS Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-ils).
+This sample uses Flutter SDK 6.0.0-beta.1 and follows the [HLS Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-hls).
 
 ## Setup Guide
 
 - Sign up on [VideoSDK](https://app.videosdk.live/) and visit [API Keys](https://app.videosdk.live/api-keys) section to get your API key and Secret key.
 
-- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-tokens)
+- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-token)
 
 <br/>
 
@@ -30,7 +30,7 @@ This sample uses Flutter SDK 6.0.0-beta.1 and follows the [HLS Quick Start](http
   - macOS with Xcode (Latest version recommended)
   - An iPhone or iPad, or the iOS Simulator on a Mac with Apple silicon. The Simulator on an Intel Mac is not supported.
 
-See [Supported Device OS](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/supported-browser-and-device-os) and [Known Issues](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/known-issues) for details.
+See [Supported Device OS](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/supported-device-os) and [Known Issues](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/known-issues) for details.
 
 <br/>
 
@@ -194,7 +194,7 @@ Token is used to create and validate a room using API and also initialise a room
 
 <br/>
 
-## [Join a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/join-meeting)
+## [Join a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/join-room)
 
 - You are `VideoSDK.me`. Set your name, then `join()` returns the `Room`. The sample's audience joins with `autoSubscribe: false`, because it watches the HLS stream.
 - `join()` throws a `VideoSDKException` if the room cannot be joined.
@@ -241,7 +241,7 @@ await VideoSDK.me.setCamera(false);
 
 <br/>
 
-## [Leave or End Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-room)
 
 ```dart
 // Only one participant will leave/exit the room; the rest of the participants will remain.

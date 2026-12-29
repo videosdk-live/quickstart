@@ -161,7 +161,7 @@ const { hls, startHls, stopHls } = useRoom();
 
 <br/>
 
-## [Leave or End Room](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-room)
 
 ```js
 const { leave, end } = useRoom();

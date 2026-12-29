@@ -144,7 +144,7 @@ const canPublish = grant?.canPublish;
 
 <br/>
 
-## [Leave or End Room](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-room)
 
 ```js
 const { leave, end } = useRoom();
