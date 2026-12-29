@@ -10,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import live.videosdk.client.MediaState
 import live.videosdk.client.Participant
 import live.videosdk.client.Room
 import live.videosdk.client.RoomOptions
@@ -53,10 +52,10 @@ class RoomViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             // Keeps the buttons in step with your mic and camera, whoever turned them on or off.
-            me.mic.collect { micOn = it == MediaState.LIVE }
+            me.microphones.collect { microphones -> micOn = microphones.any { it.on } }
         }
         viewModelScope.launch {
-            me.camera.collect { cameraOn = it == MediaState.LIVE }
+            me.cameras.collect { cameras -> cameraOn = cameras.any { it.on } }
         }
         viewModelScope.launch {
             // Your leave, a host removing you, or the room ending.
@@ -145,7 +144,7 @@ class RoomViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // Step 5: Toggle the mic and camera
-    // micOn and cameraOn are true only while live, so a muted mic or camera turns back on.
+    // micOn and cameraOn say whether your mic and camera are on.
     // Only once joined and not leaving: joinRoom() and leaving turn them on and off themselves.
     fun toggleMic() {
         if (room == null || leaving) return

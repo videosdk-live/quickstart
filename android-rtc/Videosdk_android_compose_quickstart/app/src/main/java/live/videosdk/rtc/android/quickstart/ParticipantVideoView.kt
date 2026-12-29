@@ -12,14 +12,20 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import live.videosdk.client.MediaState
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 import live.videosdk.client.Participant
 import live.videosdk.client.VideoSDKVideoView
 
@@ -41,7 +47,7 @@ fun ParticipantsGrid(participants: List<Participant>, modifier: Modifier = Modif
 @Composable
 fun ParticipantVideoView(participant: Participant) {
     // The tile follows the participant's camera and name as they change.
-    val camera by participant.camera.collectAsState()
+    val cameras by participant.cameras.collectAsState()
     val name by participant.name.collectAsState()
 
     Box(
@@ -51,14 +57,25 @@ fun ParticipantVideoView(participant: Participant) {
             .background(Color.DarkGray)
     ) {
         // VideoSDKVideoView is a classic View, so it is wrapped in AndroidView.
-        // Attached once: the SDK shows the camera on it whenever the camera is on.
+        var videoView by remember { mutableStateOf<VideoSDKVideoView?>(null) }
         AndroidView(
-            factory = { context -> VideoSDKVideoView(context).also { participant.attach(it) } },
-            onRelease = { view -> participant.detach(view) },
+            factory = { context -> VideoSDKVideoView(context).also { videoView = it } },
             modifier = Modifier.fillMaxSize()
         )
 
-        if (!camera.showsVideo()) {
+        // attach() and detach() are suspend functions. Attached once: the SDK shows the camera whenever it is on.
+        videoView?.let { view ->
+            LaunchedEffect(participant, view) {
+                try {
+                    participant.attach(view)
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { participant.detach(view) }
+                }
+            }
+        }
+
+        if (cameras.none { it.on }) {
             // Covers the video view, which may still hold the last frame
             Box(
                 modifier = Modifier.fillMaxSize().background(Color.DarkGray),
@@ -79,6 +96,3 @@ fun ParticipantVideoView(participant: Participant) {
         )
     }
 }
-
-// Off or muted shows the placeholder; paused or frozen keep the video showing.
-private fun MediaState.showsVideo() = this != MediaState.OFF && this != MediaState.MUTED
