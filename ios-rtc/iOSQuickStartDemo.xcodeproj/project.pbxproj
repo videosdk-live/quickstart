@@ -422,7 +422,7 @@
 			repositoryURL = "https://github.com/videosdk-live/videosdk-rtc-ios-spm";
 			requirement = {
 				kind = exactVersion;
-				version = 4.0.3;
+				version = "5.0.0-beta.2";
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

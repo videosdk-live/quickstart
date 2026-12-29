@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/videosdk-live/videosdk-rtc-ios-spm",
       "state" : {
-        "revision" : "686b3d1c53ef1ecd0385407da5818682640615df",
-        "version" : "4.0.3"
+        "revision" : "9bc4bc30e6b326e95998ca88eb7e5aa4d227d415",
+        "version" : "5.0.0-beta.2"
       }
     }
   ],
