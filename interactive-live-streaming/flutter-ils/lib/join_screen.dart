@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:videosdk/videosdk.dart';
 import 'api_call.dart';
 import 'ils_screen.dart';
 
@@ -8,49 +7,51 @@ class JoinScreen extends StatelessWidget {
 
   JoinScreen({super.key});
 
-  //Creates new livestream Id and joins it in SEND_AND_RECV mode.
+  //Creates new room Id and joins it as the host.
   void onCreateButtonPressed(BuildContext context) async {
-    // call api to create livestream and navigate to ILSScreen with livestreamId,token and mode
-    await createLivestream().then((liveStreamId) {
+    // call api to create a room and navigate to ILSScreen with its id
+    final String liveStreamId;
+    try {
+      liveStreamId = await createLivestream();
+    } catch (error) {
       if (!context.mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => ILSScreen(
-            liveStreamId: liveStreamId,
-            token: token,
-            mode: Mode.SEND_AND_RECV,
-          ),
-        ),
-      );
-    });
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Could not create a room: $error")));
+      return;
+    }
+    if (!context.mounted) return;
+    openRoom(context, liveStreamId, isHost: true);
   }
 
-  //Join the provided livestream with given Mode and livestreamId
-  void onJoinButtonPressed(BuildContext context, Mode mode) {
-    // check livestream  id is not null or invaild
-    // if livestream id is vaild then navigate to ILSScreen with livestreamId, token and mode
+  //Join the provided room as host or audience
+  void onJoinButtonPressed(BuildContext context, {required bool isHost}) {
+    // check room id is not null or invaild
+    // if room id is vaild then navigate to ILSScreen with the id and role
     String liveStreamId = _livestreamIdController.text;
     var re = RegExp("\\w{4}\\-\\w{4}\\-\\w{4}");
     if (liveStreamId.isNotEmpty && re.hasMatch(liveStreamId)) {
       _livestreamIdController.clear();
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => ILSScreen(
-            liveStreamId: liveStreamId,
-            token: token,
-            mode: mode,
-          ),
-        ),
-      );
+      openRoom(context, liveStreamId, isHost: isHost);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text("Please enter valid livestream id"),
+        content: Text("Please enter valid room id"),
       ));
     }
   }
 
+  void openRoom(BuildContext context, String liveStreamId,
+      {required bool isHost}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) =>
+            ILSScreen(liveStreamId: liveStreamId, isHost: isHost),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final canHost = tokenAllowsPublishing(token);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -61,30 +62,32 @@ class JoinScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            //Creating a new livestream
+            //Creating a new room
             ElevatedButton(
-              onPressed: () => onCreateButtonPressed(context),
-              child: const Text('Create LiveStream'),
+              onPressed: canHost ? () => onCreateButtonPressed(context) : null,
+              child: const Text('Create Room'),
             ),
             const SizedBox(height: 40),
             TextField(
               style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
-                hintText: 'Enter LiveStream Id',
+                hintText: 'Enter Room Id',
                 border: OutlineInputBorder(),
                 hintStyle: TextStyle(color: Colors.white),
               ),
               controller: _livestreamIdController,
             ),
-            //Joining the livestream as host
+            //Joining the room as host
             ElevatedButton(
-              onPressed: () => onJoinButtonPressed(context, Mode.SEND_AND_RECV),
-              child: const Text('Join livestream as Host'),
+              onPressed: canHost
+                  ? () => onJoinButtonPressed(context, isHost: true)
+                  : null,
+              child: const Text('Join Room as Host'),
             ),
-            //Joining the livestream as Audience
+            //Joining the room as Audience
             ElevatedButton(
-              onPressed: () => onJoinButtonPressed(context, Mode.RECV_ONLY),
-              child: const Text('Join livestream as Audience'),
+              onPressed: () => onJoinButtonPressed(context, isHost: false),
+              child: const Text('Join Room as Audience'),
             ),
           ],
         ),
