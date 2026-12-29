@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   TouchableOpacity,
   Text,
@@ -10,18 +10,18 @@ import {
   RoomProvider,
   useRoom,
   useParticipant,
-  useMediaDevice,
-  MediaStream,
-  RTCView,
-  Constants,
+  useMe,
+  useDevices,
+  VideoView,
+  VideoSDK,
 } from '@videosdk.live/react-native-sdk';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { createMeeting, authToken } from './api';
+import { createMeeting, authToken, audienceToken } from './api';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Video from 'react-native-video';
 
 // Responsible for either schedule new meeting or to join existing meeting as a host or as a viewer.
-function JoinScreen({ getMeetingAndToken, setMode }) {
+function JoinScreen({ getMeetingAndToken }) {
   const [meetingVal, setMeetingVal] = useState('');
 
   const JoinButton = ({ value, onPress }) => {
@@ -66,15 +66,13 @@ function JoinScreen({ getMeetingAndToken, setMode }) {
       />
       <JoinButton
         onPress={() => {
-          setMode('SEND_AND_RECV');
-          getMeetingAndToken(meetingVal);
+          getMeetingAndToken(meetingVal, 'host');
         }}
         value={'Join as Host'}
       />
       <JoinButton
         onPress={() => {
-          setMode('SIGNALLING_ONLY');
-          getMeetingAndToken(meetingVal);
+          getMeetingAndToken(meetingVal, 'viewer');
         }}
         value={'Join as Viewer'}
       />
@@ -92,7 +90,7 @@ function JoinScreen({ getMeetingAndToken, setMode }) {
 
       <JoinButton
         onPress={() => {
-          getMeetingAndToken();
+          getMeetingAndToken(null, 'host');
         }}
         value={'Create Studio Room'}
       />
@@ -101,12 +99,12 @@ function JoinScreen({ getMeetingAndToken, setMode }) {
 }
 
 // Responsible for managing participant video stream
-function ParticipantView({ participantId }) {
-  const { webcamStream, webcamOn } = useParticipant(participantId);
-  return webcamOn && webcamStream ? (
-    <RTCView
-      streamURL={new MediaStream([webcamStream.track]).toURL()}
-      objectFit={'cover'}
+function ParticipantView({ participant }) {
+  const { cameras } = useParticipant(participant);
+  return cameras.some(camera => camera.on) ? (
+    <VideoView
+      participant={participant}
+      scaleType={'fill'}
       style={{
         height: 300,
         marginVertical: 8,
@@ -131,41 +129,49 @@ function ParticipantView({ participantId }) {
 
 // Responsible for managing meeting controls such as toggle mic / webcam and leave
 function Controls() {
-  const { toggleCam, toggleMic, startHLS, stopHLS, hlsState } = useRoom({});
+  const { cameras, microphones, setCamera, setMic } = useMe();
+  const { grant, hls, startHls, stopHls } = useRoom();
+
+  // Log why HLS failed after it was accepted
+  useEffect(() => {
+    if (hls?.type === 'failed') {
+      console.error('HLS failed', hls.error.code);
+    }
+  }, [hls]);
 
   const _handleHLS = async () => {
     try {
-      if (!hlsState || hlsState === 'HLS_STOPPED') {
-        await startHLS({
+      if (!hls || hls.type === 'idle' || hls.type === 'failed') {
+        await startHls({
           layout: {
-            type: 'GRID',
-            priority: 'PIN',
+            type: 'grid',
+            priority: 'pin',
             gridSize: 4,
           },
-          theme: 'DARK',
+          theme: 'dark',
           orientation: 'portrait',
         });
-      } else if (hlsState === 'HLS_STARTED' || hlsState === 'HLS_PLAYABLE') {
-        await stopHLS();
+      } else if (hls.type === 'live') {
+        await stopHls();
       }
     } catch (error) {
-      console.error('Failed to toggle HLS', error);
+      console.error('Failed to toggle HLS', error.code);
     }
   };
 
   const handleToggleWebcam = async () => {
     try {
-      await toggleCam();
+      await setCamera(!cameras.some(camera => camera.on));
     } catch (error) {
-      console.error('Failed to toggle webcam', error);
+      console.error('Failed to toggle webcam', error.code);
     }
   };
 
   const handleToggleMic = async () => {
     try {
-      await toggleMic();
+      await setMic(!microphones.some(microphone => microphone.on));
     } catch (error) {
-      console.error('Failed to toggle mic', error);
+      console.error('Failed to toggle mic', error.code);
     }
   };
 
@@ -187,20 +193,19 @@ function Controls() {
         buttonText={'Toggle Mic'}
         backgroundColor={'#1178F8'}
       />
-      {hlsState === 'HLS_STARTED' ||
-      hlsState === 'HLS_STOPPING' ||
-      hlsState === 'HLS_STARTING' ||
-      hlsState === 'HLS_PLAYABLE' ? (
+      {!grant?.canToggleHls ? null : hls?.type === 'starting' ||
+        hls?.type === 'live' ||
+        hls?.type === 'stopping' ? (
         <Button
           onPress={_handleHLS}
           buttonText={
-            hlsState === 'HLS_STARTED'
-              ? `Live Starting`
-              : hlsState === 'HLS_STOPPING'
+            hls.type === 'stopping'
               ? `Live Stopping`
-              : hlsState === 'HLS_PLAYABLE'
+              : hls.type === 'starting'
+              ? `Loading...`
+              : hls.playable
               ? `Stop Live`
-              : `Loading...`
+              : `Live Starting`
           }
           backgroundColor={'#FF5D5D'}
         />
@@ -217,33 +222,23 @@ function Controls() {
 
 // Responsible for Speaker side view, which contains Meeting Controls(toggle mic/webcam & leave) and Participant list
 function SpeakerView() {
-  // Get the Participant Map
-  const { participants } = useRoom({});
-
-  // For getting speaker participant, we will filter out `SEND_AND_RECV` mode participant
-  const speakers = useMemo(() => {
-    const speakerParticipants = [...participants.values()].filter(
-      participant => {
-        return participant.mode == Constants.Mode.SEND_AND_RECV;
-      },
-    );
-    return speakerParticipants;
-  }, [participants]);
+  const { me } = useMe();
+  // Only the people who can publish are listed, because of `eventsFrom`
+  const { participants } = useRoom();
+  const speakers = [me, ...participants];
 
   return (
     <SafeAreaView style={{ backgroundColor: 'black', flex: 1 }}>
-      {/* Render Header for copy meetingId and leave meeting*/}
+      {/* Render Header for copy room id and leave room*/}
       <HeaderView />
 
       {/* Render Participant List */}
-      {speakers.length > 0 ? (
-        <FlatList
-          data={speakers}
-          renderItem={({ item }) => {
-            return <ParticipantView participantId={item.id} />;
-          }}
-        />
-      ) : null}
+      <FlatList
+        data={speakers}
+        renderItem={({ item }) => {
+          return <ParticipantView participant={item} />;
+        }}
+      />
 
       {/* Render Controls */}
       <Controls />
@@ -252,14 +247,21 @@ function SpeakerView() {
 }
 
 function HeaderView() {
-  const { roomId, leave } = useRoom();
+  const { id, grant, hls, stopHls, leave } = useRoom();
 
+  // A host stops the live stream before leaving
   const handleLeave = async () => {
-    try {
-      await leave();
-    } catch (error) {
-      console.error('Failed to leave meeting', error);
+    if (
+      grant?.canToggleHls &&
+      (hls?.type === 'starting' || hls?.type === 'live')
+    ) {
+      try {
+        await stopHls();
+      } catch (error) {
+        console.error('Failed to stop HLS', error.code);
+      }
     }
+    await leave();
   };
 
   return (
@@ -271,17 +273,17 @@ function HeaderView() {
         alignItems: 'center',
       }}
     >
-      <Text style={{ fontSize: 24, color: 'white' }}>{roomId}</Text>
+      <Text style={{ fontSize: 24, color: 'white' }}>{id}</Text>
       <Button
         btnStyle={{
           borderWidth: 1,
           borderColor: 'white',
         }}
         onPress={() => {
-          Clipboard.setString(roomId);
-          alert('MeetingId copied successfully');
+          Clipboard.setString(id);
+          alert('Room Id copied successfully');
         }}
-        buttonText={'Copy MeetingId'}
+        buttonText={'Copy Room Id'}
         backgroundColor={'transparent'}
       />
       <Button
@@ -293,21 +295,23 @@ function HeaderView() {
   );
 }
 
-// Responsible for Viewer side view, which contains video player for streaming HLS and managing HLS state (HLS_STARTED, HLS_STOPPING, HLS_STARTING, etc.)
-function ViewerView({}) {
-  const { hlsState, hlsUrls } = useRoom();
+// Responsible for Viewer side view, which contains video player for streaming HLS
+function ViewerView() {
+  const { hls } = useRoom();
+  const playbackUrl =
+    hls?.type === 'live' && hls.playable ? hls.urls?.playbackUrl : null;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: 'black' }}>
-      {hlsState == 'HLS_PLAYABLE' ? (
+      {playbackUrl ? (
         <>
-          {/* Render Header for copy meetingId and leave meeting*/}
+          {/* Render Header for copy room id and leave room*/}
           <HeaderView />
 
-          {/* Render VideoPlayer that will play `playbackHlsUrl`*/}
+          {/* Render VideoPlayer that will play `playbackUrl`*/}
           <Video
             controls={true}
-            source={{ uri: hlsUrls.playbackHlsUrl }}
+            source={{ uri: playbackUrl }}
             resizeMode={'contain'}
             style={{ flex: 1, backgroundColor: 'black' }}
             onError={e => console.log('error', e)}
@@ -326,48 +330,38 @@ function ViewerView({}) {
   );
 }
 
-// Responsible for managing two view (Speaker & Viewer) based on provided mode (`SEND_AND_RECV` & `SIGNALLING_ONLY`)
-function Container() {
-  const { join, localParticipant } = useRoom();
-  const { requestPermission } = useMediaDevice();
-  const mMeeting = useRoom({
-    onRoomJoined: async () => {
-      // Pin the local participant if he joins in SEND_AND_RECV mode
-      if (mMeetingRef.current.localParticipant.mode === 'SEND_AND_RECV') {
-        try {
-          await mMeetingRef.current.localParticipant.pin();
-        } catch (error) {
-          console.error('Failed to pin the local participant', error);
-        }
-      }
-    },
-    onError: error => {
-      console.log(error.message);
-    },
-  });
+// Responsible for managing two view (Speaker & Viewer) based on the token's grant
+function Container({ role, onLeave }) {
+  const { join, grant } = useRoom();
+  const { requestPermissions } = useDevices();
+  const { pin } = useMe({ onRoomLeft: onLeave });
+  const canPublish = grant?.canPublish;
 
-  // Create a ref to meeting object so that when used inside the
-  // Callback functions, meeting state is maintained
-  const mMeetingRef = useRef(mMeeting);
+  // Pin yourself once you join as a host
   useEffect(() => {
-    mMeetingRef.current = mMeeting;
-  }, [mMeeting]);
+    if (canPublish) {
+      pin().catch(error => {
+        console.error('Failed to pin the local participant', error.code);
+      });
+    }
+  }, [canPublish, pin]);
 
   const handleJoin = async () => {
     try {
-      // Android no longer asks for camera and microphone access by itself
-      await requestPermission(Constants.permission.AUDIO_AND_VIDEO);
+      if (role === 'host') {
+        await requestPermissions(['camera', 'microphone']);
+      }
       await join();
     } catch (error) {
-      console.error('Failed to join meeting', error);
+      console.error('Failed to join room', error.code);
     }
   };
 
   return (
     <View style={{ flex: 1 }}>
-      {localParticipant?.mode == Constants.Mode.SEND_AND_RECV ? (
+      {grant?.canPublish ? (
         <SpeakerView />
-      ) : localParticipant?.mode == Constants.Mode.SIGNALLING_ONLY ? (
+      ) : grant ? (
         <ViewerView />
       ) : (
         <View
@@ -419,37 +413,52 @@ const Button = ({ onPress, buttonText, backgroundColor, btnStyle }) => {
 function AppContent() {
   const [meetingId, setMeetingId] = useState(null);
 
-  //State to handle the mode of the participant i.e. SEND_AND_RECV or SIGNALLING_ONLY
-  const [mode, setMode] = useState('SEND_AND_RECV');
+  // The role picks the token, and the token's grant decides what you may do
+  const [role, setRole] = useState('host');
+  const token = role === 'host' ? authToken : audienceToken;
+
+  // Failures with no call to reject, such as a camera that would not start
+  useEffect(
+    () =>
+      VideoSDK.errors.subscribe(({ error }) => {
+        console.error('VideoSDK error', error.code);
+      }),
+    [],
+  );
 
   //Getting MeetingId from the API we created earlier
-  const getMeetingAndToken = async id => {
-    if (!authToken) {
+  const getMeetingAndToken = async (id, nextRole) => {
+    if (!(nextRole === 'host' ? authToken : audienceToken)) {
       console.error('PLEASE PROVIDE TOKEN IN api.js FROM app.videosdk.live');
       return;
     }
-    const meetingId =
-      id == null ? await createMeeting({ token: authToken }) : id;
-    setMeetingId(meetingId);
+    try {
+      const newMeetingId =
+        id == null ? await createMeeting({ token: authToken }) : id;
+      setRole(nextRole);
+      setMeetingId(newMeetingId);
+    } catch (error) {
+      console.error('Failed to create room', error.message);
+    }
   };
 
-  return authToken && meetingId ? (
+  return token && meetingId ? (
     <RoomProvider
-      config={{
-        roomId: meetingId,
-        micEnabled: true,
-        camEnabled: true,
-        participantName: 'Ahmed',
-        //These will be the mode of the participant SEND_AND_RECV or SIGNALLING_ONLY
-        mode: mode,
-        defaultCamera: 'front',
+      roomId={meetingId}
+      token={token}
+      name="Ahmed"
+      micEnabled={role === 'host'}
+      cameraEnabled={role === 'host'}
+      roomOptions={{
+        // A viewer watches the HLS stream, so it subscribes to nobody
+        autoSubscribe: role === 'host',
+        eventsFrom: ['who_can_publish'],
       }}
-      token={authToken}
     >
-      <Container />
+      <Container role={role} onLeave={() => setMeetingId(null)} />
     </RoomProvider>
   ) : (
-    <JoinScreen getMeetingAndToken={getMeetingAndToken} setMode={setMode} />
+    <JoinScreen getMeetingAndToken={getMeetingAndToken} />
   );
 }
 

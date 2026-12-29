@@ -11,11 +11,12 @@
   },
   "dependencies": {
     "@react-native-clipboard/clipboard": "^1.16.3",
-    "@videosdk.live/react-native-sdk": "2.0.3",
+    "@videosdk.live/react-native-sdk": "3.0.0-beta.1",
     "react": "19.2.3",
     "react-native": "0.87.0",
     "react-native-safe-area-context": "^5.6.2",
-    "react-native-video": "6.19.3"
+    "react-native-video": "6.19.3",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

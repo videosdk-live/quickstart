@@ -32,7 +32,7 @@ cd quickstart/react-native-hls
 
 ### Step 2: Update the `API.js` file.
 
-Update the `API.js` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Update the `API.js` file with your host and viewer tokens generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
 
 ### Step 3: Install the dependecies
 
@@ -85,21 +85,34 @@ Token is used to create and validate a meeting using API and also initialise a m
 
 <br/>
 
-## [Initialize a Meeting](https://docs.videosdk.live/react-native/api/sdk-reference/meeting-provider)
+## [Initialize a Room](https://docs.videosdk.live/react-native/api/sdk-reference/meeting-provider)
 
-- You can initialize the meeting using `RoomProvider` (called `MeetingProvider` before 2.0.0). It simplifies configuration of the meeting by wrapping up core logic with `react-context`.
+- `RoomProvider` joins a room and shares it with the hooks in every component below it.
 
 ```js
 <RoomProvider
-  config={{
-    roomId: "meeting-id",
-    micEnabled: true,
-    camEnabled: true,
-    participantName: "Participant Name",
-  }}
+  roomId={"room-id"}
   token={"token"}
-  joinWithoutUserInteraction // Boolean
-></RoomProvider>
+  name="Participant Name"
+  micEnabled
+  cameraEnabled
+  roomOptions={{ autoSubscribe: true, eventsFrom: ['who_can_publish'] }}
+>
+  <Room />
+</RoomProvider>
+```
+
+- Inside it, `join()` from `useRoom` joins the room; it rejects with a `VideoSDKError` if the room cannot be joined.
+
+<br/>
+
+## Host and Viewer
+
+The token's grant decides what you may do. Set both tokens in `api.js`: the host token needs `canPublish`, `canSubscribe` and `canToggleHls`, the viewer token `canSubscribe` only.
+
+```js
+const { grant } = useRoom();
+const isHost = grant?.canPublish;
 ```
 
 <br/>
@@ -107,11 +120,10 @@ Token is used to create and validate a meeting using API and also initialise a m
 ## [Enable/Disable Local Webcam](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/handling-media/on-off-camera)
 
 ```js
-const { toggleCam } = useRoom();
+const { cameras, setCamera } = useMe();
 
-const onClick = () => {
-  // Enable/Disable Webcam in Meeting
-  toggleCam();
+const onClick = async () => {
+  await setCamera(!cameras.some(camera => camera.on));
 };
 ```
 
@@ -120,69 +132,35 @@ const onClick = () => {
 ## [Mute/Unmute Local Audio](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/handling-media/mute-unmute-mic)
 
 ```js
-const { toggleMic } = useRoom();
+const { microphones, setMic } = useMe();
 
-const onClick = () => {
-  // Enable/Disable Mic in Meeting
-  toggleMic();
+const onClick = async () => {
+  await setMic(!microphones.some(microphone => microphone.on));
 };
 ```
 
 <br/>
 
-## [Leave or End Meeting](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## HLS
+
+`hls` from `useRoom` holds the state of the stream; load `hls.urls.playbackUrl` once it is `live` and `playable`.
+
+```js
+const { hls, startHls, stopHls } = useRoom();
+```
+
+<br/>
+
+## [Leave or End Room](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
 
 ```js
 const { leave, end } = useRoom();
 
-const onClick = () => {
-  // Leave Meeting
-  leave();
+// Leave the room
+leave();
 
-  //End Meeting
-  end();
-};
-```
-
-<br/>
-
-## [Meeting Event callbacks](https://docs.videosdk.live/react-native/api/sdk-reference/use-meeting/events)
-
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the meeting after a user joins.
-
-```js
-function onRoomJoined() {
-  // This event will be emitted when a localParticipant(you) successfully joined the meeting.
-  console.log("onRoomJoined");
-}
-function onRoomLeft() {
-  // This event will be emitted when a localParticipant(you) left the meeting.
-  console.log("onRoomLeft");
-}
-
-function onHlsStateChanged(data) {
-  const { state } = data;
-
-  if (state === Constants.hlsEvents.HLS_STARTING) {
-    console.log("Meeting HLS is starting");
-  } else if (state === Constants.hlsEvents.HLS_STARTED) {
-    console.log("Meeting HLS is started");
-  } else if (state === Constants.hlsEvents.HLS_PLAYABLE) {
-    console.log("Meeting HLS is playable");
-  } else if (state === Constants.hlsEvents.HLS_STOPPING) {
-    console.log("Meeting HLS is stopping");
-  } else if (state === Constants.hlsEvents.HLS_STOPPED) {
-    console.log("Meeting HLS is stopped");
-  } else {
-    //
-  }
-}
-
-const { roomId, room, localParticipant } = useRoom({
-  onRoomJoined,
-  onRoomLeft,
-  onHlsStateChanged,
-});
+// End it for everyone
+end();
 ```
 
 <br/>
