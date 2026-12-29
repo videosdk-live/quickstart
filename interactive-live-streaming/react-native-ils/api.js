@@ -1,5 +1,8 @@
-// Generate your token at https://app.videosdk.live/api-keys and paste it below.
+// Generate your tokens at https://app.videosdk.live/api-keys and paste them below.
+// The host token needs canPublish and canSubscribe.
 export const authToken = "";
+// The audience token needs canSubscribe only.
+export const audienceToken = "";
 
 // API call to create stream
 export const createStream = async ({ token }) => {

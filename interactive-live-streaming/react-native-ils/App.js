@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -13,28 +13,25 @@ import {
   RoomProvider,
   useRoom,
   useParticipant,
-  useMediaDevice,
-  Constants,
-  RTCView,
-  MediaStream,
+  useMe,
+  useDevices,
+  VideoView,
+  VideoSDK,
 } from "@videosdk.live/react-native-sdk";
-import { authToken, createStream } from "./api";
+import { authToken, audienceToken, createStream } from "./api";
 
 // Join Screen - Handles joining or creating a live stream
-function JoinView({ initializeStream, setMode }) {
+function JoinView({ initializeStream }) {
   const [streamId, setStreamId] = useState("");
 
-  const handleAction = async (mode) => {
-    // Sets the mode (Host or Audience) and initializes the stream
-    setMode(mode);
-    await initializeStream(streamId);
-  };
+  // Picks the role (host or audience) and initializes the stream
+  const handleAction = (role) => initializeStream(streamId, role);
 
   return (
     <SafeAreaView style={styles.container}>
       <TouchableOpacity
         style={styles.button}
-        onPress={() => handleAction(Constants.Mode.SEND_AND_RECV)}
+        onPress={() => handleAction("host")}
       >
         <Text style={styles.buttonText}>Create Live Stream as Host</Text>
       </TouchableOpacity>
@@ -46,13 +43,13 @@ function JoinView({ initializeStream, setMode }) {
       />
       <TouchableOpacity
         style={styles.button}
-        onPress={() => handleAction(Constants.Mode.SEND_AND_RECV)}
+        onPress={() => handleAction("host")}
       >
         <Text style={styles.buttonText}>Join as Host</Text>
       </TouchableOpacity>
       <TouchableOpacity
         style={styles.button}
-        onPress={() => handleAction(Constants.Mode.RECV_ONLY)}
+        onPress={() => handleAction("audience")}
       >
         <Text style={styles.buttonText}>Join as Audience</Text>
       </TouchableOpacity>
@@ -61,25 +58,55 @@ function JoinView({ initializeStream, setMode }) {
 }
 
 // Component to manage live stream container and session joining
-function LSContainer({ streamId, onLeave }) {
-  const [joined, setJoined] = useState(false); // Track if the user has joined the stream
-
-  const { requestPermission } = useMediaDevice();
-  const { join } = useRoom({
-    onRoomJoined: () => setJoined(true), // Set `joined` to true when successfully joined
-    onRoomLeft: onLeave, // Handle the leave stream event
-    onError: (error) => Alert.alert("Error", error.message), // Display an alert on encountering an error
+function LSContainer({ streamId, role, setRole, onLeave }) {
+  // `grant` is set once you are in the stream
+  const { id, grant, join, leave } = useRoom();
+  const { requestPermissions } = useDevices();
+  // True while "Switch to Host" / "Switch to Audience" leaves and rejoins
+  const switching = useRef(false);
+  const { setId } = useMe({
+    onRoomLeft: () => {
+      if (!switching.current) onLeave();
+    },
   });
 
   const handleJoin = async () => {
     try {
-      // Android no longer asks for camera and microphone access by itself
-      await requestPermission(Constants.permission.AUDIO_AND_VIDEO);
+      if (role === "host") {
+        await requestPermissions(["camera", "microphone"]);
+      }
       await join();
     } catch (error) {
-      console.error("Failed to join stream", error);
+      console.error("Failed to join stream", error.code);
     }
   };
+
+  // Leaves, then the effect below rejoins with the other role's token
+  const handleSwitchRole = async () => {
+    const nextRole = grant?.canPublish ? "audience" : "host";
+    if (!(nextRole === "host" ? authToken : audienceToken)) {
+      console.error("PLEASE PROVIDE TOKEN IN api.js FROM app.videosdk.live");
+      return;
+    }
+    switching.current = true;
+    setRole(nextRole);
+    await leave();
+  };
+
+  useEffect(() => {
+    if (!switching.current || id !== null) return;
+    switching.current = false;
+    const rejoin = async () => {
+      try {
+        // A new id, so the rejoin takes the new token's grant
+        await setId(Math.random().toString(36).slice(2, 10));
+      } catch (error) {
+        console.error("Failed to set the participant id", error.code);
+      }
+      await handleJoin();
+    };
+    rejoin();
+  }, [id, role]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -87,8 +114,8 @@ function LSContainer({ streamId, onLeave }) {
         <Text style={{ fontSize: 18, padding: 12 }}>Stream Id :{streamId}</Text>
       ) : null}
       {/* Show the stream view if joined, otherwise display the "Join Stream" button */}
-      {joined ? (
-        <StreamView />
+      {grant ? (
+        <StreamView onSwitchRole={handleSwitchRole} />
       ) : (
         <TouchableOpacity style={styles.button} onPress={handleJoin}>
           <Text style={styles.buttonText}>Join Stream</Text>
@@ -99,35 +126,33 @@ function LSContainer({ streamId, onLeave }) {
 }
 
 // Component to display the live stream view
-function StreamView() {
-  const { participants } = useRoom(); // Access participants using the VideoSDK useRoom hook
-  const participantsArrId = Array.from(participants.entries())
-    .filter(
-      ([_, participant]) => participant.mode === Constants.Mode.SEND_AND_RECV,
-    )
-    .map(([key]) => key);
+function StreamView({ onSwitchRole }) {
+  const { me } = useMe();
+  // Only the people who can publish are listed, because of `eventsFrom`
+  const { participants, grant } = useRoom();
+  const hosts = grant?.canPublish ? [me, ...participants] : participants;
 
   return (
     <View style={{ flex: 1 }}>
       <FlatList
-        data={participantsArrId}
+        data={hosts}
         renderItem={({ item }) => {
-          return <Participant participantId={item} />;
+          return <Participant participant={item} />;
         }}
       />
-      <LSControls />
+      <LSControls onSwitchRole={onSwitchRole} />
     </View>
   );
 }
 
 // Component to render video streams for a participant
-function Participant({ participantId }) {
-  const { webcamStream, webcamOn } = useParticipant(participantId);
+function Participant({ participant }) {
+  const { cameras } = useParticipant(participant);
 
-  return webcamOn && webcamStream ? (
-    <RTCView
-      streamURL={new MediaStream([webcamStream?.track]).toURL()}
-      objectFit={"cover"}
+  return cameras.some((camera) => camera.on) ? (
+    <VideoView
+      participant={participant}
+      scaleType={"fill"}
       style={{
         height: 300,
         marginVertical: 8,
@@ -142,73 +167,33 @@ function Participant({ participantId }) {
 }
 
 // Component for managing stream controls
-function LSControls() {
-  // localParticipant.mode does not refresh after changeMode, so keep the mode in state
-  const [currentMode, setCurrentMode] = useState(null);
-  const { leave, toggleMic, toggleCam, changeMode, room } = useRoom({
-    onParticipantModeChanged: ({ participantId, mode }) => {
-      if (participantId === room?.localParticipant?.id) setCurrentMode(mode);
-    },
-  }); // Access methods
-  const { requestPermission } = useMediaDevice();
-
-  const activeMode = currentMode ?? room.localParticipant.mode; // Falls back to the join mode until a change happens
-
-  const handleLeave = async () => {
-    try {
-      await leave();
-    } catch (error) {
-      console.error("Failed to leave stream", error);
-    }
-  };
+function LSControls({ onSwitchRole }) {
+  const { leave, grant } = useRoom();
+  const { cameras, microphones, setCamera, setMic } = useMe();
+  const canPublish = grant?.canPublish;
 
   const handleToggleMic = async () => {
     try {
-      await toggleMic();
+      await setMic(!microphones.some((microphone) => microphone.on));
     } catch (error) {
-      console.error("Failed to toggle mic", error);
+      console.error("Failed to toggle mic", error.code);
     }
   };
 
   const handleToggleWebcam = async () => {
     try {
-      await toggleCam();
+      await setCamera(!cameras.some((camera) => camera.on));
     } catch (error) {
-      console.error("Failed to toggle webcam", error);
-    }
-  };
-
-  const handleChangeMode = async () => {
-    const nextMode =
-      activeMode === Constants.Mode.SEND_AND_RECV
-        ? Constants.Mode.RECV_ONLY
-        : Constants.Mode.SEND_AND_RECV;
-    try {
-      if (nextMode === Constants.Mode.SEND_AND_RECV) {
-        // a host publishes, so ask for camera and microphone access first
-        await requestPermission(Constants.permission.AUDIO_AND_VIDEO);
-      }
-      await changeMode(nextMode);
-      setCurrentMode(nextMode);
-    } catch (error) {
-      if (
-        /ALREADY_IN_REQUESTED_STATE/.test(
-          `${error?.code} ${error?.name} ${error?.message}`,
-        )
-      ) {
-        setCurrentMode(nextMode); // The SDK is already in that mode, so just sync the UI
-        return;
-      }
-      console.error("Failed to change mode", error);
+      console.error("Failed to toggle webcam", error.code);
     }
   };
 
   return (
     <View style={styles.controls}>
-      <TouchableOpacity style={styles.button} onPress={handleLeave}>
+      <TouchableOpacity style={styles.button} onPress={() => leave()}>
         <Text style={styles.buttonText}>Leave</Text>
       </TouchableOpacity>
-      {activeMode === Constants.Mode.SEND_AND_RECV && (
+      {canPublish && (
         <>
           <TouchableOpacity style={styles.button} onPress={handleToggleMic}>
             <Text style={styles.buttonText}>Toggle Mic</Text>
@@ -218,11 +203,9 @@ function LSControls() {
           </TouchableOpacity>
         </>
       )}
-      <TouchableOpacity style={styles.button} onPress={handleChangeMode}>
+      <TouchableOpacity style={styles.button} onPress={onSwitchRole}>
         <Text style={styles.buttonText}>
-          {activeMode === Constants.Mode.SEND_AND_RECV
-            ? "Switch to Audience"
-            : "Switch to Host"}
+          {canPublish ? "Switch to Audience" : "Switch to Host"}
         </Text>
       </TouchableOpacity>
     </View>
@@ -232,38 +215,59 @@ function LSControls() {
 // Main App Component - Handles the app flow and stream lifecycle
 function AppContent() {
   const [streamId, setStreamId] = useState(null); // Holds the current stream ID
-  const [mode, setMode] = useState(Constants.Mode.SEND_AND_RECV); // Holds the current user mode (Host or Audience)
+  const [role, setRole] = useState("host"); // The role picks the token (host or audience)
+  const token = role === "host" ? authToken : audienceToken;
 
-  const initializeStream = async (id) => {
-    if (!authToken) {
+  // Failures with no call to reject, such as a camera that would not start
+  useEffect(
+    () =>
+      VideoSDK.errors.subscribe(({ error }) => {
+        Alert.alert("Error", error.code);
+      }),
+    [],
+  );
+
+  const initializeStream = async (id, nextRole) => {
+    if (!(nextRole === "host" ? authToken : audienceToken)) {
       console.error("PLEASE PROVIDE TOKEN IN api.js FROM app.videosdk.live");
       return;
     }
-    // Creates a new stream if no ID is provided or uses the given stream ID
-    const newStreamId = id || (await createStream({ token: authToken }));
-    setStreamId(newStreamId);
+    try {
+      // Creates a new stream if no ID is provided or uses the given stream ID
+      const newStreamId = id || (await createStream({ token: authToken }));
+      setRole(nextRole);
+      setStreamId(newStreamId);
+    } catch (error) {
+      console.error("Failed to create stream", error.message);
+    }
   };
 
   const onStreamLeave = () => setStreamId(null); // Resets the stream state on leave
 
-  return authToken && streamId ? (
+  return token && streamId ? (
     <RoomProvider
-      config={{
-        roomId: streamId,
-        micEnabled: true, // Enables microphone by default
-        camEnabled: true, // Enables webcam by default
-        participantName: "John Doe", // Default participant name
-        mode,
-        defaultCamera: "front",
+      roomId={streamId}
+      token={token}
+      name="John Doe" // Default participant name
+      micEnabled={role === "host"}
+      cameraEnabled={role === "host"}
+      roomOptions={{
+        autoSubscribe: true,
+        defaultReceiveQuality: "high",
+        eventsFrom: ["who_can_publish"], // only the people who can publish are listed
       }}
-      token={authToken}
     >
       {/* Renders the live stream container if a stream is active */}
-      <LSContainer streamId={streamId} onLeave={onStreamLeave} />
+      <LSContainer
+        streamId={streamId}
+        role={role}
+        setRole={setRole}
+        onLeave={onStreamLeave}
+      />
     </RoomProvider>
   ) : (
     // Renders the join view if no stream is active
-    <JoinView initializeStream={initializeStream} setMode={setMode} />
+    <JoinView initializeStream={initializeStream} />
   );
 }
 

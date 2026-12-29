@@ -58,6 +58,7 @@
           "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone"
         }
       ],
+      "./withVideoSDKAndroid",
       "expo-asset",
       "expo-status-bar"
     ]
