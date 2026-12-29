@@ -194,16 +194,20 @@ function Controls() {
         justifyContent: 'space-between',
       }}
     >
-      <Button
-        onPress={handleToggleWebcam}
-        buttonText={'Toggle Webcam'}
-        backgroundColor={'#1178F8'}
-      />
-      <Button
-        onPress={handleToggleMic}
-        buttonText={'Toggle Mic'}
-        backgroundColor={'#1178F8'}
-      />
+      {grant?.canPublish && (
+        <>
+          <Button
+            onPress={handleToggleWebcam}
+            buttonText={'Toggle Webcam'}
+            backgroundColor={'#1178F8'}
+          />
+          <Button
+            onPress={handleToggleMic}
+            buttonText={'Toggle Mic'}
+            backgroundColor={'#1178F8'}
+          />
+        </>
+      )}
       {!grant?.canToggleHls ? null : hls?.type === 'starting' ||
         hls?.type === 'live' ||
         hls?.type === 'stopping' ? (
@@ -308,17 +312,17 @@ function HeaderView() {
 
 // Responsible for Viewer side view, which contains video player for streaming HLS
 function ViewerView() {
-  const { hls } = useRoom();
+  const { grant, hls } = useRoom();
   const playbackUrl =
     hls?.type === 'live' && hls.playable ? hls.urls?.playbackUrl : null;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: 'black' }}>
+      {/* Render Header for copy room id and leave room*/}
+      <HeaderView />
+
       {playbackUrl ? (
         <>
-          {/* Render Header for copy room id and leave room*/}
-          <HeaderView />
-
           {/* Render VideoPlayer that will play `playbackUrl`*/}
           <Video
             controls={true}
@@ -337,6 +341,9 @@ function ViewerView() {
           </Text>
         </SafeAreaView>
       )}
+
+      {/* A token that can toggle HLS gets the Go Live control */}
+      {grant?.canToggleHls && <Controls />}
     </SafeAreaView>
   );
 }
