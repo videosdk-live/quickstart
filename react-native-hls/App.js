@@ -16,7 +16,12 @@ import {
   VideoSDK,
 } from '@videosdk.live/react-native-sdk';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { createMeeting, authToken, audienceToken } from './api';
+import {
+  createMeeting,
+  authToken,
+  audienceToken,
+  tokenAllowsPublishing,
+} from './api';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Video from 'react-native-video';
 
@@ -24,10 +29,14 @@ import Video from 'react-native-video';
 function JoinScreen({ getMeetingAndToken }) {
   const [meetingVal, setMeetingVal] = useState('');
 
-  const JoinButton = ({ value, onPress }) => {
+  const canHost = tokenAllowsPublishing(authToken);
+
+  const JoinButton = ({ value, onPress, disabled }) => {
     return (
       <TouchableOpacity
+        disabled={disabled}
         style={{
+          opacity: disabled ? 0.4 : 1,
           backgroundColor: '#1178F8',
           padding: 12,
           marginVertical: 8,
@@ -69,6 +78,7 @@ function JoinScreen({ getMeetingAndToken }) {
           getMeetingAndToken(meetingVal, 'host');
         }}
         value={'Join as Host'}
+        disabled={!canHost}
       />
       <JoinButton
         onPress={() => {
@@ -93,6 +103,7 @@ function JoinScreen({ getMeetingAndToken }) {
           getMeetingAndToken(null, 'host');
         }}
         value={'Create Studio Room'}
+        disabled={!canHost}
       />
     </SafeAreaView>
   );

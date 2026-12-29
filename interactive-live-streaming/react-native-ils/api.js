@@ -4,6 +4,16 @@ export const authToken = "";
 // The audience token needs canSubscribe only.
 export const audienceToken = "";
 
+// Reads canPublish from the token's grant before joining; a token that cannot be read is left for join() to refuse.
+export const tokenAllowsPublishing = (token) => {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(payload)).grant.canPublish === true;
+  } catch {
+    return token !== "";
+  }
+};
+
 // API call to create stream
 export const createStream = async ({ token }) => {
   try {

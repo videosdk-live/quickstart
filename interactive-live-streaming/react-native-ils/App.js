@@ -18,7 +18,12 @@ import {
   VideoView,
   VideoSDK,
 } from "@videosdk.live/react-native-sdk";
-import { authToken, audienceToken, createStream } from "./api";
+import {
+  authToken,
+  audienceToken,
+  createStream,
+  tokenAllowsPublishing,
+} from "./api";
 
 // Join Screen - Handles joining or creating a live stream
 function JoinView({ initializeStream }) {
@@ -26,11 +31,13 @@ function JoinView({ initializeStream }) {
 
   // Picks the role (host or audience) and initializes the stream
   const handleAction = (role) => initializeStream(streamId, role);
+  const canHost = tokenAllowsPublishing(authToken);
 
   return (
     <SafeAreaView style={styles.container}>
       <TouchableOpacity
-        style={styles.button}
+        style={[styles.button, !canHost && styles.disabled]}
+        disabled={!canHost}
         onPress={() => handleAction("host")}
       >
         <Text style={styles.buttonText}>Create Live Stream as Host</Text>
@@ -42,7 +49,8 @@ function JoinView({ initializeStream }) {
         onChangeText={setStreamId}
       />
       <TouchableOpacity
-        style={styles.button}
+        style={[styles.button, !canHost && styles.disabled]}
+        disabled={!canHost}
         onPress={() => handleAction("host")}
       >
         <Text style={styles.buttonText}>Join as Host</Text>
@@ -171,6 +179,7 @@ function LSControls({ onSwitchRole }) {
   const { leave, grant } = useRoom();
   const { cameras, microphones, setCamera, setMic } = useMe();
   const canPublish = grant?.canPublish;
+  const canSwitch = canPublish || tokenAllowsPublishing(authToken);
 
   const handleToggleMic = async () => {
     try {
@@ -203,7 +212,11 @@ function LSControls({ onSwitchRole }) {
           </TouchableOpacity>
         </>
       )}
-      <TouchableOpacity style={styles.button} onPress={onSwitchRole}>
+      <TouchableOpacity
+        style={[styles.button, !canSwitch && styles.disabled]}
+        disabled={!canSwitch}
+        onPress={onSwitchRole}
+      >
         <Text style={styles.buttonText}>
           {canPublish ? "Switch to Audience" : "Switch to Host"}
         </Text>
@@ -292,6 +305,9 @@ const styles = StyleSheet.create({
     marginTop: 14,
     borderRadius: 6,
     alignItems: "center",
+  },
+  disabled: {
+    opacity: 0.4,
   },
   buttonText: {
     color: "white",
