@@ -42,12 +42,12 @@ class _RoomScreenState extends State<RoomScreen> {
     // Each has its own try, so a failure never blocks the join
     try {
       await _me.setCamera(true);
-    } on DeviceException catch (error) {
+    } on VideoSDKException catch (error) {
       showMessage("Could not turn on the camera: ${error.code}");
     }
     try {
       await _me.setMic(true);
-    } on DeviceException catch (error) {
+    } on VideoSDKException catch (error) {
       showMessage("Could not turn on the mic: ${error.code}");
     }
   }
@@ -86,9 +86,9 @@ class _RoomScreenState extends State<RoomScreen> {
     final room = _room;
     if (room == null) return const SizedBox();
     // room.participants is everyone but you, kept current; this rebuilds on each join and leave
-    return ValueListenableBuilder<List<RemoteParticipant>>(
-      valueListenable: room.participants,
-      builder: (context, others, _) {
+    return VideoSDKBuilder<List<RemoteParticipant>>(
+      room.participants,
+      (context, others) {
         final participants = <Participant>[_me, ...others];
         return GridView.builder(
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -110,9 +110,9 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   // Step 5: Toggle the mic and camera
-  // A mic turned off reads muted or off, so only live counts as on
-  bool get _micOn => _me.mic.value == MediaState.live;
-  bool get _cameraOn => _me.camera.value == MediaState.live;
+  // Your lists hold every mic and camera on the phone, so look for one that is on
+  bool get _micOn => _me.microphones.value.any((mic) => mic.on);
+  bool get _cameraOn => _me.cameras.value.any((camera) => camera.on);
 
   Future<void> toggleMic() async {
     try {
