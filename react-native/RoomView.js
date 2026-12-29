@@ -3,7 +3,7 @@ import {
   useRoom,
   useMe,
   useDevices,
-  Permission,
+  Constants,
 } from '@videosdk.live/react-native-sdk';
 import { ParticipantList } from './ParticipantView';
 
@@ -34,10 +34,12 @@ function Controls() {
   const { room, join, leave } = useRoom();
 
   const handleJoin = async () => {
-    await requestPermissions([Permission.CAMERA, Permission.MICROPHONE]);
-
     // Step 3: Join the room
     try {
+      await requestPermissions([
+        Constants.Permission.CAMERA,
+        Constants.Permission.MICROPHONE,
+      ]);
       await join();
     } catch (error) {
       showError('Failed to join room', error);
