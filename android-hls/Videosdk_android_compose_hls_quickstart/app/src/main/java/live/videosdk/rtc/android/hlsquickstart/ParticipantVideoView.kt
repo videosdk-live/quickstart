@@ -12,7 +12,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,12 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import live.videosdk.rtc.android.MediaType
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.RTCStream
-import live.videosdk.rtc.android.VideoView
-import live.videosdk.rtc.android.listeners.ParticipantEventListener
-import videosdk.org.webrtc.VideoTrack
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
+import live.videosdk.client.Participant
+import live.videosdk.client.VideoSDKVideoView
 
 @Composable
 fun ParticipantsGrid(participants: List<Participant>, modifier: Modifier = Modifier) {
@@ -46,23 +46,9 @@ fun ParticipantsGrid(participants: List<Participant>, modifier: Modifier = Modif
 
 @Composable
 fun ParticipantVideoView(participant: Participant) {
-    var videoTrack by remember(participant) { mutableStateOf(participant.videoTrack()) }
-
-    // One listener per tile: follows the participant's camera on/off.
-    // addEventListener also calls onStreamEnabled right away for a camera that is already on.
-    DisposableEffect(participant) {
-        val listener = object : ParticipantEventListener() {
-            override fun onStreamEnabled(stream: RTCStream) {
-                if (stream.kind == MediaType.VIDEO) videoTrack = stream.track as VideoTrack
-            }
-
-            override fun onStreamDisabled(stream: RTCStream) {
-                if (stream.kind == MediaType.VIDEO) videoTrack = null
-            }
-        }
-        participant.addEventListener(listener)
-        onDispose { participant.removeEventListener(listener) }
-    }
+    // The tile follows the participant's camera and name as they change.
+    val cameras by participant.cameras.collectAsState()
+    val name by participant.name.collectAsState()
 
     Box(
         modifier = Modifier
@@ -70,34 +56,37 @@ fun ParticipantVideoView(participant: Participant) {
             .aspectRatio(3f / 4f)
             .background(Color.DarkGray)
     ) {
-        // VideoView is a classic View, so it is wrapped in AndroidView.
+        // VideoSDKVideoView is a classic View, so it is wrapped in AndroidView.
+        var videoView by remember { mutableStateOf<VideoSDKVideoView?>(null) }
         AndroidView(
-            factory = { context -> VideoView(context) },
-            update = { view ->
-                // Re-attach only when the track actually changed.
-                if (view.tag != videoTrack) {
-                    view.removeTrack()
-                    videoTrack?.let { view.addTrack(it) }
-                    view.tag = videoTrack
-                }
-            },
-            onRelease = { view ->
-                view.removeTrack()  // must come first, release is a no-op while a track is attached
-                view.releaseSurfaceViewRenderer()
-            },
+            factory = { context -> VideoSDKVideoView(context).also { videoView = it } },
             modifier = Modifier.fillMaxSize()
         )
 
-        if (videoTrack == null) {
-            Text(
-                text = "Camera off",
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center)
-            )
+        // attach() and detach() are suspend functions. Attached once: the SDK shows the camera whenever it is on.
+        videoView?.let { view ->
+            LaunchedEffect(participant, view) {
+                try {
+                    participant.attach(view)
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { participant.detach(view) }
+                }
+            }
+        }
+
+        if (cameras.none { it.on }) {
+            // Covers the video view, which may still hold the last frame
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.DarkGray),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = "Camera off", color = Color.White)
+            }
         }
 
         Text(
-            text = participant.displayName,
+            text = name,
             color = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -107,7 +96,3 @@ fun ParticipantVideoView(participant: Participant) {
         )
     }
 }
-
-// The participant's current camera track, if the camera is on.
-private fun Participant.videoTrack(): VideoTrack? =
-    streams.values.firstOrNull { it.kind == MediaType.VIDEO }?.track as? VideoTrack

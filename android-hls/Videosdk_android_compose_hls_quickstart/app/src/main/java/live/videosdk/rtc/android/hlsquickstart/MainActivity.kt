@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import live.videosdk.client.ServiceState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,9 +74,12 @@ fun VideoSDKHlsApp(viewModel: HlsViewModel = viewModel()) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         val meetingId = viewModel.meetingId
         val modifier = Modifier.padding(innerPadding)
+        // The token's grant picks the screen: canPublish hosts, everyone else watches.
+        val grant = viewModel.grant
         when {
             meetingId == null -> JoinScreen(viewModel, modifier)
-            viewModel.role == Role.HOST -> HostScreen(meetingId, viewModel, modifier)
+            grant == null -> JoiningScreen(viewModel, modifier)
+            grant.canPublish -> HostScreen(meetingId, viewModel, modifier)
             else -> ViewerScreen(meetingId, viewModel, modifier)
         }
     }
@@ -92,7 +96,7 @@ fun JoinScreen(viewModel: HlsViewModel, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Button(onClick = { viewModel.createMeeting() }) {
+        Button(onClick = { viewModel.createMeeting() }, enabled = viewModel.canCreate) {
             Text("Create Meeting")
         }
 
@@ -106,6 +110,7 @@ fun JoinScreen(viewModel: HlsViewModel, modifier: Modifier = Modifier) {
 
         Button(
             onClick = { if (input.isNotBlank()) viewModel.joinMeeting(input.trim(), Role.HOST) },
+            enabled = viewModel.canCreate,
             modifier = Modifier.padding(top = 8.dp)
         ) {
             Text("Join as Host")
@@ -117,6 +122,15 @@ fun JoinScreen(viewModel: HlsViewModel, modifier: Modifier = Modifier) {
         ) {
             Text("Join as Viewer")
         }
+    }
+}
+
+@Composable
+fun JoiningScreen(viewModel: HlsViewModel, modifier: Modifier = Modifier) {
+    BackHandler { viewModel.leaveMeeting() }
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text("Joining...")
     }
 }
 
@@ -133,7 +147,7 @@ fun HostScreen(meetingId: String, viewModel: HlsViewModel, modifier: Modifier = 
         )
 
         Text(
-            text = "HLS state: ${viewModel.hlsState}",
+            text = "HLS state: ${viewModel.hls.label()}",
             modifier = Modifier.padding(horizontal = 16.dp)
         )
 
@@ -145,8 +159,8 @@ fun HostScreen(meetingId: String, viewModel: HlsViewModel, modifier: Modifier = 
                 .padding(8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            Button(onClick = { viewModel.toggleHls() }) {
-                Text(if (viewModel.isLive) "Stop HLS" else "Start HLS")
+            if (viewModel.grant?.canToggleHls == true) {
+                HlsButton(viewModel)
             }
             Button(onClick = { viewModel.toggleMic() }) {
                 Text(if (viewModel.micEnabled) "Mute Mic" else "Unmute Mic")
@@ -177,6 +191,10 @@ fun ViewerScreen(meetingId: String, viewModel: HlsViewModel, modifier: Modifier 
                 text = "Meeting ID: $meetingId",
                 style = MaterialTheme.typography.titleMedium
             )
+            // A token may control the stream without publishing to it.
+            if (viewModel.grant?.canToggleHls == true) {
+                HlsButton(viewModel)
+            }
             Button(onClick = { viewModel.leaveMeeting() }) {
                 Text("Leave")
             }
@@ -201,4 +219,20 @@ fun ViewerScreen(meetingId: String, viewModel: HlsViewModel, modifier: Modifier 
             }
         }
     }
+}
+
+@Composable
+private fun HlsButton(viewModel: HlsViewModel) {
+    Button(onClick = { viewModel.toggleHls() }) {
+        Text(if (viewModel.isHlsActive) "Stop HLS" else "Start HLS")
+    }
+}
+
+// The hls field as text.
+private fun ServiceState?.label() = when (this) {
+    null, ServiceState.Idle -> "idle"
+    ServiceState.Starting -> "starting"
+    is ServiceState.Live -> if (playable) "playable" else "live"
+    ServiceState.Stopping -> "stopping"
+    is ServiceState.Failed -> "failed (${error.code})"
 }

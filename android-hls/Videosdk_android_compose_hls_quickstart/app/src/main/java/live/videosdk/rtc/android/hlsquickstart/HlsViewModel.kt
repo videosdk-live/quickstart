@@ -2,249 +2,256 @@ package live.videosdk.rtc.android.hlsquickstart
 
 import android.app.Application
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.Room
-import live.videosdk.rtc.android.VideoSDK
-import live.videosdk.rtc.android.lib.HLSState
-import live.videosdk.rtc.android.lib.LeaveReason
-import live.videosdk.rtc.android.lib.Mode
-import live.videosdk.rtc.android.lib.VideoSDKError
-import live.videosdk.rtc.android.lib.VideoSDKException
-import live.videosdk.rtc.android.listeners.RoomEventListener
-import live.videosdk.rtc.android.model.ConfigLayout
-import live.videosdk.rtc.android.model.ConfigLayoutGrid
-import live.videosdk.rtc.android.model.ConfigLayoutPriority
-import live.videosdk.rtc.android.model.ConfigOrientation
-import live.videosdk.rtc.android.model.ConfigQuality
-import live.videosdk.rtc.android.model.ConfigTheme
-import live.videosdk.rtc.android.model.HLSConfig
-import live.videosdk.rtc.android.model.HLSUrl
+import live.videosdk.client.EventsFrom
+import live.videosdk.client.Grant
+import live.videosdk.client.HlsConfig
+import live.videosdk.client.LayoutPriority
+import live.videosdk.client.LayoutType
+import live.videosdk.client.OutputLayout
+import live.videosdk.client.OutputOrientation
+import live.videosdk.client.OutputQuality
+import live.videosdk.client.OutputTheme
+import live.videosdk.client.Participant
+import live.videosdk.client.Room
+import live.videosdk.client.RoomOptions
+import live.videosdk.client.ServiceState
+import live.videosdk.client.VideoSDK
+import live.videosdk.client.VideoSDKException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-/** Host publishes video and controls the stream; Viewer only watches the HLS feed. */
+// The role picks the token, and the token's grant decides what you may do.
 enum class Role { HOST, VIEWER }
 
+// Holds the call state the screens draw, collected from the SDK's fields and streams.
 class HlsViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val token = (application as? MainApplication)?.sampleToken
+    private val app = application as? MainApplication
         ?: error("Add android:name=\".MainApplication\" to <application> in AndroidManifest.xml")
+    private val me = VideoSDK.me
     private var room: Room? = null
+    private var roomJobs: Job? = null
 
-    // Non-null while we are inside a meeting. MainActivity switches screens on it.
+    private var creating = false
+    private var leaving = false
+
+    // Non-null once a meeting is picked. MainActivity switches screens on it.
     var meetingId by mutableStateOf<String?>(null)
         private set
 
-    var role by mutableStateOf(Role.HOST)
+    // What your token allows; null until the join returns.
+    var grant by mutableStateOf<Grant?>(null)
         private set
 
-    val participants = mutableStateListOf<Participant>()
-
-    var micEnabled by mutableStateOf(true)
+    var participants by mutableStateOf<List<Participant>>(emptyList())
         private set
 
-    var webcamEnabled by mutableStateOf(true)
+    var micEnabled by mutableStateOf(false)
         private set
 
-    // Server-reported stream state, shown on the host screen. Drives the Start/Stop button label.
-    var hlsState by mutableStateOf("NOT_STARTED")
+    var webcamEnabled by mutableStateOf(false)
         private set
 
-    // Set once the server has a stream the viewer can actually play.
-    var playbackUrl by mutableStateOf<String?>(null)
+    // The room's HLS stream. Drives the state text and the Start/Stop button.
+    var hls by mutableStateOf<ServiceState?>(null)
         private set
 
     // Set by the SDK (or a failed network call); MainActivity shows it as a Toast.
     var errorMessage by mutableStateOf<String?>(null)
 
-    val isLive: Boolean
-        get() = hlsState == HLSState.HLS_STARTED.name || hlsState == HLSState.HLS_PLAYABLE.name
+    val canCreate: Boolean
+        get() = tokenAllowsPublishing(app.hostToken)
+
+    // True while HLS is starting or live, so you see Stop instead of Start.
+    val isHlsActive: Boolean
+        get() = hls is ServiceState.Starting || hls is ServiceState.Live
+
+    // Set once the server has a stream the viewer can actually play.
+    val playbackUrl: String?
+        get() = (hls as? ServiceState.Live)?.takeIf { it.playable }?.urls?.playbackUrl?.ifBlank { null }
+
+    // You outlive any room, so these run for the ViewModel's life.
+    init {
+        viewModelScope.launch {
+            me.microphones.collect { microphones -> micEnabled = microphones.any { it.on } }
+        }
+        viewModelScope.launch {
+            me.cameras.collect { cameras -> webcamEnabled = cameras.any { it.on } }
+        }
+        viewModelScope.launch {
+            // Your leave, a host removing you, or the meeting ending.
+            me.roomLeft.collect { if (it.room === room) reset() }
+        }
+        viewModelScope.launch {
+            // Every SDK failure with no call to throw from: the room's own and any camera or mic.
+            VideoSDK.errors.collect { event -> errorMessage = "Error: ${event.error.code}" }
+        }
+    }
 
     // Creates a room through the VideoSDK REST API, then joins it as host.
     fun createMeeting() {
-        if (room != null) return  // already joining or joined
+        if (creating || meetingId != null) return
+        creating = true
         viewModelScope.launch {
-            try {
-                val roomId = withContext(Dispatchers.IO) {
-                    val request = Request.Builder()
-                        .url("https://api.videosdk.live/v2/rooms")
-                        .header("Authorization", token)
-                        .post("".toRequestBody())
-                        .build()
-                    OkHttpClient().newCall(request).execute().use { response ->
-                        val body = response.body?.string().orEmpty()
-                        check(response.isSuccessful) { "HTTP ${response.code}: $body" }
-                        JSONObject(body).getString("roomId")
-                    }
-                }
-                joinMeeting(roomId, Role.HOST)
+            val roomId = try {
+                requestRoomId()
             } catch (e: Exception) {
                 errorMessage = "Could not create meeting: ${e.message}"
-            }
-        }
-    }
-
-    // Creates the Room object and joins it.
-    fun joinMeeting(meetingId: String, role: Role) {
-        if (room != null) return  // already joining or joined
-        this.role = role
-        val host = role == Role.HOST
-        val room = try {
-            VideoSDK.createRoom(
-                roomId = meetingId,
-                token = token,
-                participantName = if (host) "Host" else "Viewer",
-                micEnabled = host,
-                camEnabled = host,
-                // A viewer watches the HLS feed, so it needs no WebRTC media at all.
-                mode = if (host) Mode.SEND_AND_RECV else Mode.SIGNALLING_ONLY,
-                multiStream = false,
-            )
-        } catch (e: VideoSDKException) {
-            errorMessage = "${e.code} ${e.name}: ${e.message}"
-            return
-        }
-        room.addEventListener(roomEventListener)
-        // onRoomJoined can fire before join() returns, so keep the room before joining.
-        this.room = room
-        this.meetingId = meetingId
-        this.micEnabled = host
-        this.webcamEnabled = host
-        viewModelScope.launch {
-            try {
-                room.join()
-            } catch (e: VideoSDKException) {
-                errorMessage = "Join failed: ${e.code} ${e.name}"
-                if (this@HlsViewModel.room === room) reset()
-            }
-        }
-    }
-
-    // Room callbacks arrive on the main thread, except onError.
-    private val roomEventListener = object : RoomEventListener() {
-        override fun onRoomJoined(switchRoomId: String?) {
-            room?.let { if (role == Role.HOST) addParticipant(it.localParticipant) }
-        }
-
-        override fun onParticipantJoined(participant: Participant) {
-            if (role == Role.HOST) addParticipant(participant)
-        }
-
-        override fun onParticipantLeft(participant: Participant, reason: LeaveReason) {
-            participants.removeAll { it.id == participant.id }
-        }
-
-        // The only HLS callback that carries the playback address.
-        override fun onHlsStateChanged(state: HLSState, hlsUrl: HLSUrl?) {
-            hlsState = state.name
-            // The server needs a few seconds after HLS_STARTED before a stream is playable.
-            playbackUrl = if (state == HLSState.HLS_PLAYABLE) {
-                hlsUrl?.playbackHlsUrl?.ifBlank { null }
-            } else {
                 null
             }
-        }
-
-        // Also fired by the SDK when the server ends the call.
-        override fun onRoomLeft(reason: LeaveReason) {
-            reset()
-        }
-
-        override fun onError(error: VideoSDKError) {
-            viewModelScope.launch { errorMessage = error.message }
+            creating = false
+            roomId?.let { joinMeeting(it, Role.HOST) }
         }
     }
 
-    // The SDK replays join callbacks after a reconnect; never list the same participant twice.
-    private fun addParticipant(participant: Participant) {
-        if (participants.none { it.id == participant.id }) participants.add(participant)
+    private suspend fun requestRoomId(): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("https://api.videosdk.live/v2/rooms")
+            .header("Authorization", app.hostToken)
+            .post("".toRequestBody())
+            .build()
+        OkHttpClient().newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            check(response.isSuccessful) { "HTTP ${response.code}: $body" }
+            JSONObject(body).getString("roomId")
+        }
+    }
+
+    // Joins with the role's token, publishes if the grant allows it, then watches the room.
+    fun joinMeeting(meetingId: String, role: Role) {
+        if (this.meetingId != null) return  // join exactly once
+        this.meetingId = meetingId
+        val host = role == Role.HOST
+        viewModelScope.launch {
+            val room = try {
+                me.setName(if (host) "Host" else "Viewer")
+                me.join(
+                    meetingId,
+                    if (host) app.hostToken else app.audienceToken,
+                    // A viewer watches the HLS feed, so it subscribes to nobody.
+                    // eventsFrom: only the people who can publish are listed.
+                    RoomOptions(autoSubscribe = host, eventsFrom = setOf(EventsFrom.WHO_CAN_PUBLISH))
+                )
+            } catch (e: VideoSDKException) {
+                errorMessage = "Could not join: ${e.code}"
+                reset()
+                return@launch
+            }
+            this@HlsViewModel.room = room
+
+            // Back was pressed while joining: leave now that there is a meeting to leave.
+            if (leaving) {
+                room.leave()
+                return@launch
+            }
+            watch(room)
+
+            if (room.grant.value.canPublish) {
+                setCamera(true)
+                setMic(true)
+            }
+        }
+    }
+
+    private fun watch(room: Room) {
+        roomJobs = viewModelScope.launch {
+            launch { room.grant.collect { grant = it } }
+            // You first, then everyone else.
+            launch { room.participants.collect { others -> participants = listOf(me) + others } }
+            launch { room.hls.collect { hls = it } }
+        }
+    }
+
+    private suspend fun setMic(on: Boolean) {
+        try {
+            me.setMic(on = on)
+        } catch (e: VideoSDKException) {
+            errorMessage = "Mic failed: ${e.code}"
+        }
+    }
+
+    private suspend fun setCamera(on: Boolean) {
+        try {
+            me.setCamera(on = on)
+        } catch (e: VideoSDKException) {
+            errorMessage = "Camera failed: ${e.code}"
+        }
     }
 
     fun toggleMic() {
-        val room = room ?: return
-        viewModelScope.launch {
-            try {
-                if (room.isMicEnabled) room.muteMic() else room.unmuteMic()
-            } catch (e: VideoSDKException) {
-                errorMessage = "${e.code} ${e.name}: ${e.message}"
-            }
-            // read the state back instead of flipping our own flag
-            micEnabled = room.isMicEnabled
-        }
+        if (room == null || leaving) return
+        viewModelScope.launch { setMic(!micEnabled) }
     }
 
     fun toggleWebcam() {
-        val room = room ?: return
-        viewModelScope.launch {
-            try {
-                if (room.isCamEnabled) room.disableCam() else room.enableCam()
-            } catch (e: VideoSDKException) {
-                errorMessage = "${e.code} ${e.name}: ${e.message}"
-            }
-            webcamEnabled = room.isCamEnabled
-        }
+        if (room == null || leaving) return
+        viewModelScope.launch { setCamera(!webcamEnabled) }
     }
 
     fun toggleHls() {
         val room = room ?: return
         viewModelScope.launch {
             try {
-                if (isLive) {
-                    room.stopHLS()
+                if (isHlsActive) {
+                    room.stopHls()
                 } else {
                     // Layout, theme and quality of the composed stream the server produces.
-                    room.startHLS(
-                        HLSConfig(
-                            layout = ConfigLayout(
-                                type = ConfigLayoutGrid.SPOTLIGHT,
-                                priority = ConfigLayoutPriority.PIN,
+                    room.startHls(
+                        HlsConfig(
+                            layout = OutputLayout(
+                                type = LayoutType.SPOTLIGHT,
+                                priority = LayoutPriority.PIN,
                                 gridSize = 4,
                             ),
-                            orientation = ConfigOrientation.PORTRAIT,
-                            theme = ConfigTheme.DARK,
-                            quality = ConfigQuality.HIGH,
+                            orientation = OutputOrientation.PORTRAIT,
+                            theme = OutputTheme.DARK,
+                            quality = OutputQuality.HIGH,
                         )
                     )
                 }
             } catch (e: VideoSDKException) {
-                errorMessage = "${e.code} ${e.name}: ${e.message}"
+                errorMessage = "HLS failed: ${e.code}"
             }
         }
     }
 
+    // Stops HLS first if you may, then leaves; leave() turns off the camera and mic itself.
     fun leaveMeeting() {
-        room?.let {
-            it.removeAllEventListeners()  // this Room is finished, ignore anything else it reports
-            viewModelScope.launch {
+        if (leaving) return  // the Leave button and Back can't run it twice
+        leaving = true
+        // Still joining: joinMeeting() leaves as soon as the join returns.
+        val room = room ?: return
+        viewModelScope.launch {
+            if (grant?.canToggleHls == true && isHlsActive) {
                 try {
-                    it.leave()
+                    room.stopHls()
                 } catch (e: VideoSDKException) {
-                    // 3035: the join never completed, 3054: already left
+                    errorMessage = "Could not stop HLS: ${e.code}"
                 }
             }
+            room.leave()  // me.roomLeft then runs reset()
         }
-        // Reset here instead of waiting for onRoomLeft, since the listener is already removed.
-        reset()
     }
 
     // Back to the Join screen with clean state; setting meetingId to null switches the UI.
     private fun reset() {
         room = null
-        participants.clear()
-        micEnabled = true
-        webcamEnabled = true
-        hlsState = "NOT_STARTED"
-        playbackUrl = null
+        roomJobs?.cancel()
+        roomJobs = null
+        participants = emptyList()
+        grant = null
+        hls = null
+        leaving = false
         meetingId = null
     }
 }
