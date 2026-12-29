@@ -1,47 +1,37 @@
 import 'package:flutter/material.dart';
 import 'api_call.dart';
 import 'hls_screen.dart';
-import 'package:videosdk/videosdk.dart';
 
 class JoinScreen extends StatelessWidget {
   final _roomIdController = TextEditingController();
 
   JoinScreen({super.key});
 
-  //Creates new Room Id and joins it in SEND_AND_RECV mode.
+  //Creates new Room Id and joins it as the host.
   void onCreateButtonPressed(BuildContext context) async {
-    // call api to create room and navigate to HLSScreen with roomId,token and mode
-    await createRoomId().then((roomId) {
+    // call api to create room and navigate to HLSScreen with roomId and token
+    final String roomId;
+    try {
+      roomId = await createRoomId();
+    } catch (error) {
       if (!context.mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => HLSScreen(
-            roomId: roomId,
-            token: token,
-            mode: Mode.SEND_AND_RECV,
-          ),
-        ),
-      );
-    });
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Could not create a room: $error")));
+      return;
+    }
+    if (!context.mounted) return;
+    openRoom(context, roomId, isHost: true);
   }
 
-  //Join the provided room with given Mode and roomId
-  void onJoinButtonPressed(BuildContext context, Mode mode) {
+  //Join the provided room as host or audience
+  void onJoinButtonPressed(BuildContext context, {required bool isHost}) {
     // check room id is not null or invalid
-    // if room id is valid then navigate to HLSScreen with roomId, token and mode
+    // if room id is valid then navigate to HLSScreen with roomId and token
     String roomId = _roomIdController.text;
     var re = RegExp("\\w{4}\\-\\w{4}\\-\\w{4}");
     if (roomId.isNotEmpty && re.hasMatch(roomId)) {
       _roomIdController.clear();
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => HLSScreen(
-            roomId: roomId,
-            token: token,
-            mode: mode,
-          ),
-        ),
-      );
+      openRoom(context, roomId, isHost: isHost);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text("Please enter valid room id"),
@@ -49,8 +39,22 @@ class JoinScreen extends StatelessWidget {
     }
   }
 
+  // The role picks the token, and the token's grant decides what you may do
+  void openRoom(BuildContext context, String roomId, {required bool isHost}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => HLSScreen(
+          roomId: roomId,
+          token: isHost ? token : audienceToken,
+          isHost: isHost,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final canHost = tokenAllowsPublishing(token);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -63,7 +67,7 @@ class JoinScreen extends StatelessWidget {
           children: [
             //Creating a new room
             ElevatedButton(
-              onPressed: () => onCreateButtonPressed(context),
+              onPressed: canHost ? () => onCreateButtonPressed(context) : null,
               child: const Text('Create Room'),
             ),
             const SizedBox(height: 40),
@@ -78,13 +82,15 @@ class JoinScreen extends StatelessWidget {
             ),
             //Joining the room as host
             ElevatedButton(
-              onPressed: () => onJoinButtonPressed(context, Mode.SEND_AND_RECV),
+              onPressed: canHost
+                  ? () => onJoinButtonPressed(context, isHost: true)
+                  : null,
               child: const Text('Join Room as Host'),
             ),
-            //Joining the room as viewer
+            //Joining the room as audience
             ElevatedButton(
-              onPressed: () => onJoinButtonPressed(context, Mode.SIGNALLING_ONLY),
-              child: const Text('Join Room as Viewer'),
+              onPressed: () => onJoinButtonPressed(context, isHost: false),
+              child: const Text('Join Room as Audience'),
             ),
           ],
         ),

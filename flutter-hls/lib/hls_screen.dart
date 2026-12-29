@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamSubscription, unawaited;
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:videosdk/videosdk.dart';
@@ -8,117 +8,136 @@ import './hls_viewer_view.dart';
 class HLSScreen extends StatefulWidget {
   final String roomId;
   final String token;
-  final Mode mode;
+  final bool isHost;
 
   const HLSScreen(
       {super.key,
       required this.roomId,
       required this.token,
-      required this.mode});
+      required this.isHost});
 
   @override
   State<HLSScreen> createState() => _HLSScreenState();
 }
 
 class _HLSScreenState extends State<HLSScreen> {
-  late Room _room;
-  bool isJoined = false;
+  // You, from app start: your camera, mic and joining are on VideoSDK.me
+  final LocalParticipant _me = VideoSDK.me;
+  StreamSubscription<RoomLeftEvent>? _roomLeft;
+  Room? _room;
 
   @override
   void initState() {
     super.initState();
-    // create room when widget loads
-    _room = VideoSDK.createRoom(
-      roomId: widget.roomId,
-      token: widget.token,
-      participantName: "John Doe",
-      micEnabled: true,
-      camEnabled: true,
-      defaultCamera: FacingMode.FRONT, // camera used when the room starts
-      mode: widget.mode,
-    );
-    // setting the event listener for join and leave events
-    setRoomEventListener();
+    //Handling navigation when room is left
+    _roomLeft = _me.roomLeft.listen((event) {
+      if (event.room == _room && mounted) {
+        Navigator.popUntil(context, ModalRoute.withName('/'));
+      }
+    });
 
     // Joining room
     unawaited(joinRoom());
   }
 
   Future<void> joinRoom() async {
-    // On Android, the SDK does not ask for camera and microphone permission.
-    if (widget.mode == Mode.SEND_AND_RECV) {
-      await VideoSDK.requestPermissions();
-    }
+    final Room room;
     try {
-      await _room.join();
-    } on VideoSDKError catch (error) {
-      log("Could not join the room: ${error.code} ${error.name}");
+      await _me.setName("John Doe");
+      room = await _me.join(
+        widget.roomId,
+        widget.token,
+        options: RoomOptions(
+          // The audience watches the HLS stream, so it receives nobody
+          autoSubscribe: widget.isHost,
+          // Only the people who can publish are listed
+          eventsFrom: const {EventsFrom.whoCanPublish},
+        ),
+      );
+    } on VideoSDKException catch (error) {
+      log("Could not join the room: ${error.code}");
+      if (!mounted) return;
+      showMessage("Could not join the room: ${error.code}");
+      unawaited(Navigator.maybePop(context));
+      return;
     }
+    // The screen closed while joining: leave right away
+    if (!mounted) return room.leave();
+    setState(() => _room = room);
+
+    if (room.grant.value.canPublish) await startPublishing(room);
   }
 
-  Future<void> pinLocalParticipant() async {
+  // Turns on the camera and mic, and pins you for the HLS layout
+  Future<void> startPublishing(Room room) async {
+    await VideoSDK.requestPermissions();
+    if (_room != room) return;
     try {
-      await _room.localParticipant.pin();
-    } on VideoSDKError catch (error) {
-      log("Could not pin: ${error.code} ${error.name}");
+      await _me.setCamera(true);
+    } on VideoSDKException catch (error) {
+      showMessage("Could not turn on the camera: ${error.code}");
     }
-  }
-
-  // listening to room events
-  void setRoomEventListener() {
-    //Setting the joining flag to true when room is joined
-    _room.on(Events.roomJoined, () {
-      if (widget.mode == Mode.SEND_AND_RECV) {
-        unawaited(pinLocalParticipant());
+    try {
+      await _me.setMic(true);
+    } on VideoSDKException catch (error) {
+      showMessage("Could not turn on the mic: ${error.code}");
+    }
+    // The screen closed while they were starting: turn them off again
+    if (_room != room) {
+      try {
+        await _me.setCamera(false);
+        await _me.setMic(false);
+      } on VideoSDKException catch (error) {
+        log("Could not turn off the camera and mic: ${error.code}");
       }
-      setState(() {
-        isJoined = true;
-      });
-    });
-
-    //Handling navigation when room is left
-    _room.on(Events.roomLeft, () {
-      Navigator.popUntil(context, ModalRoute.withName('/'));
-    });
+      return;
+    }
+    if (!room.grant.value.canModerateMedia) return;
+    try {
+      await _me.pin();
+    } on VideoSDKException catch (error) {
+      log("Could not pin: ${error.code}");
+    }
   }
 
-  Future<void> leaveRoom() async {
-    try {
-      await _room.leave();
-    } on VideoSDKError catch (error) {
-      // 3054: the room has already left.
-      if (error.code != 3054) {
-        log("Could not leave the room: ${error.code} ${error.name}");
-      }
-    }
+  void showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  void dispose() {
+    unawaited(_roomLeft?.cancel());
+    // Closing the screen, by Leave, back or the room ending, leaves the room
+    final room = _room;
+    _room = null;
+    unawaited(room?.leave());
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      // leave the room when the back button closes the screen
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) unawaited(leaveRoom());
-      },
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(
-          title: const Text('VideoSDK HLS QuickStart'),
-        ),
-        //Showing the Speaker or Viewer View based on the mode
-        body: isJoined
-            ? widget.mode == Mode.SEND_AND_RECV
-                ? HLSSpeakerView(room: _room)
-                : widget.mode == Mode.SIGNALLING_ONLY
-                    ? HLSViewerView(room: _room)
-                    : null
-            : const Center(
-                child: Text(
-                  "Joining...",
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
+    final room = _room;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        title: const Text('VideoSDK HLS QuickStart'),
       ),
+      //Showing the Host or Audience View based on your grant
+      body: room == null
+          ? const Center(
+              child: Text(
+                "Joining...",
+                style: TextStyle(color: Colors.white),
+              ),
+            )
+          : VideoSDKBuilder<Grant>(
+              room.grant,
+              (context, grant) => grant.canPublish
+                  ? HLSSpeakerView(
+                      room: room, canToggleHls: grant.canToggleHls)
+                  : HLSViewerView(room: room),
+            ),
     );
   }
 }

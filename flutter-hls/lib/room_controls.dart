@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:videosdk/videosdk.dart';
 
 class RoomControls extends StatelessWidget {
-  final String hlsState;
+  final ServiceState? hls;
   final void Function() onToggleMicButtonPressed;
   final void Function() onToggleCameraButtonPressed;
-  final void Function() onHLSButtonPressed;
+  // null hides the HLS button, for a token that may not toggle HLS
+  final void Function()? onHLSButtonPressed;
 
   const RoomControls(
       {super.key,
-      required this.hlsState,
+      required this.hls,
       required this.onToggleMicButtonPressed,
       required this.onToggleCameraButtonPressed,
       required this.onHLSButtonPressed});
@@ -24,18 +26,17 @@ class RoomControls extends StatelessWidget {
         ElevatedButton(
             onPressed: onToggleCameraButtonPressed,
             child: const Text('Toggle WebCam')),
-        const SizedBox(width: 10),
-        ElevatedButton(
-            onPressed: onHLSButtonPressed,
-            child: Text(hlsState == "HLS_STOPPED"
-                ? 'Start HLS'
-                : hlsState == "HLS_STARTING"
-                    ? "Starting HLS"
-                    : hlsState == "HLS_STARTED" || hlsState == "HLS_PLAYABLE"
-                        ? "Stop HLS"
-                        : hlsState == "HLS_STOPPING"
-                            ? "Stopping HLS"
-                            : "Start HLS")),
+        if (onHLSButtonPressed != null) ...[
+          const SizedBox(width: 10),
+          ElevatedButton(
+              onPressed: onHLSButtonPressed,
+              child: Text(switch (hls) {
+                ServiceStarting() => "Starting HLS",
+                ServiceLive() => "Stop HLS",
+                ServiceStopping() => "Stopping HLS",
+                _ => "Start HLS",
+              })),
+        ],
       ],
     );
   }
