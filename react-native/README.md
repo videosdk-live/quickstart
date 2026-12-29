@@ -18,8 +18,8 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 ### Prerequisites
 
-- Node.js v12+
-- NPM v6+ (comes installed with newer Node versions)
+- Node.js 22.11 or later
+- NPM (comes installed with Node)
 - Android Studio or Xcode installed
 - Valid [Video SDK Account](https://app.videosdk.live/signup)
 
@@ -186,7 +186,8 @@ function onRoomLeft({ reason }) {
   console.log("onRoomLeft", reason);
 }
 
-const { id, room, participants } = useRoom({ onRoomLeft });
+useMe({ onRoomLeft });
+const { id, room, participants } = useRoom();
 
 useEffect(() => {
   // You have joined the room once room is set.

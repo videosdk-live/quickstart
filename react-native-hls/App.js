@@ -355,14 +355,15 @@ function Container({ role, onLeave }) {
   const { pin } = useMe({ onRoomLeft: onLeave });
   const canPublish = grant?.canPublish;
 
-  // Pin yourself once you join as a host
+  // Pin yourself once you join as a host, if your token lets you pin
+  const canPin = canPublish && grant?.canModerateMedia;
   useEffect(() => {
-    if (canPublish) {
+    if (canPin) {
       pin().catch(error => {
         console.error('Failed to pin the local participant', error.code);
       });
     }
-  }, [canPublish, pin]);
+  }, [canPin, pin]);
 
   const handleJoin = async () => {
     try {

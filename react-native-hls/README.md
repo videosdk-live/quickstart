@@ -14,8 +14,8 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 ### Prerequisites
 
-- Node.js v12+
-- NPM v6+ (comes installed with newer Node versions)
+- Node.js 22.11 or later
+- NPM (comes installed with Node)
 - Android Studio or Xcode installed
 - Valid [Video SDK Account](https://app.videosdk.live/signup)
 
@@ -26,13 +26,13 @@ At Video SDK, we’re building tools to help companies create world-class collab
 Clone the repository to your local environment.
 
 ```js
-git clone https://github.com/videosdk-live/quickstart-hls.git
+git clone https://github.com/videosdk-live/quickstart.git
 cd quickstart/react-native-hls
 ```
 
-### Step 2: Update the `API.js` file.
+### Step 2: Update the `api.js` file.
 
-Update the `API.js` file with your host and viewer tokens generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Update the `api.js` file with your host and viewer tokens generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
 
 ### Step 3: Install the dependecies
 
@@ -42,25 +42,35 @@ Install all the dependecies to run the project.
 npm install
 ```
 
-### Step 4: Run the Sample App
+for iOS
+
+```js
+cd ios && pod install
+```
+
+### Step 4: Start Metro Server
+
+```js
+npm run start
+```
+
+### Step 5: Run the App
 
 Bingo, it's time to push the launch button.
 
 ```js
-npm run start
+npm run android
+npm run ios
 ```
 
 <br/>
 
 ## Key Concepts
 
-- `Meeting` - A Meeting represents Real time audio and video communication.
-
-  **`Note : Don't confuse with Room and Meeting keyword, both are same thing 😃`**
-
-- `Sessions` - A particular duration you spend in a given meeting is a referred as session, you can have multiple session of a particular meetingId.
-- `Participant` - Participant represents someone who is attending the meeting's session, `local partcipant` represents self (You), for this self, other participants are `remote participants`.
-- `Stream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
+- `Room` - A Room represents Real time audio and video communication.
+- `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
+- `Participant` - Participant represents someone who is attending the room's session, `me` (from `useMe`) represents self (You), for this self, other participants are `remote participants`.
+- `Media` - A participant's `cameras` and `microphones`, one entry per device, each with `on` (is it on?) and `state` (such as `"live"` or `"muted"`). `VideoView` shows a participant's camera.
 
 <br/>
 
@@ -108,7 +118,7 @@ Token is used to create and validate a meeting using API and also initialise a m
 
 ## Host and Viewer
 
-The token's grant decides what you may do. Set both tokens in `api.js`: the host token needs `canPublish`, `canSubscribe` and `canToggleHls`, the viewer token `canSubscribe` only.
+The token's grant decides what you may do. Set both tokens in `api.js`: the host token needs `canPublish`, `canSubscribe` and `canToggleHls`, the viewer token `canSubscribe` only. Add `canModerateMedia` to the host token if the host should be pinned in the live stream's layout; without it the app does not pin.
 
 ```js
 const { grant } = useRoom();

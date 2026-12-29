@@ -1,5 +1,6 @@
 // Generate your tokens at https://app.videosdk.live/api-keys and paste them below.
 // The host token needs canPublish, canSubscribe and canToggleHls.
+// Add canModerateMedia to pin the host in the live stream's layout.
 export const authToken = '';
 // The viewer token needs canSubscribe only.
 export const audienceToken = '';
