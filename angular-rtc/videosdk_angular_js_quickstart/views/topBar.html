@@ -1,13 +1,8 @@
-<div
-  style="height: 70px; background-color: lightgray"
-  ng-controller="myController"
-  ng-show="showMeetingScreen"
-  id="top-bar"
->
+<div style="height: 70px; background-color: lightgray" id="top-bar">
   <div class="top-bar-div">
     <div>
       <p style="margin-top: 0px; margin-bottom: 0px; font-weight: 700">
-        MeetingId: {{meetingId}}
+        Room Id: {{roomId}} {{message}}
       </p>
     </div>
     <div style="display: flex; align-items: center; margin-top: 8px">
@@ -17,7 +12,7 @@
       <button style="margin-left: 4px; cursor: pointer" ng-click="toggleMic()">
         Toggle Mic
       </button>
-      <button class="leave-btn" ng-click="leaveMeeting()">Leave Meeting</button>
+      <button class="leave-btn" ng-click="leaveRoom()">Leave Room</button>
     </div>
   </div>
 </div>

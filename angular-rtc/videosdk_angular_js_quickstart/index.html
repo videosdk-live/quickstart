@@ -2,21 +2,18 @@
 <html lang="en" ng-app="myApp">
   <head>
     <base href="/" />
-    <title>Angular JS - Videosdk</title>
+    <title>Angular JS - VideoSDK</title>
     <link href="content/css/styles.css" rel="stylesheet" type="text/css" />
-    <script src="app/lib/angular.min.js"></script>
-    <script src="config.js"></script>
-    <script src="app/app.js"></script>
   </head>
 
-  <body>
-    <top-bar></top-bar>
-    <div ng-show="showJoinScreen">
-      <join-screen></join-screen>
-    </div>
-    <div ng-show="showMeetingScreen">
-      <meeting-container></meeting-container>
-    </div>
-    <script src="https://sdk.videosdk.live/js-sdk/0.0.82/videosdk.js"></script>
+  <body ng-controller="myController">
+    <div ng-show="showRoomScreen" ng-include="'views/topBar.html'"></div>
+    <div ng-show="!showRoomScreen" ng-include="'views/joinScreen.html'"></div>
+    <div ng-show="showRoomScreen" ng-include="'views/roomContainer.html'"></div>
+
+    <script src="app/lib/angular.min.js"></script>
+    <script src="https://sdk.videosdk.live/js-sdk/2.0.0-beta.3/videosdk.js"></script>
+    <script src="config.js"></script>
+    <script src="app/app.js"></script>
   </body>
 </html>

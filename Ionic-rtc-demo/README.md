@@ -94,31 +94,21 @@ In summary, 'ionic capacitor link' android is a command used to establish the ne
  
 ## Key Concepts
 
-- `Meeting` - A Meeting represents Real time audio and video communication.
+- `Room` - A real time audio and video call. `me.join()` returns it.
+- `Sessions` - A particular duration you spend in a given room is referred to as a session. One roomId can have many sessions.
+- `Participant` - Someone in the session. `VideoSDK.me` is you, and `room.participants` is everyone else.
+- `Media` - A participant's `cameras` and `microphones`, one entry per device, each with `on` and `state`. `attach()` shows a camera on a `<video>` element; the SDK plays their audio itself.
 
-  **`Note : Don't confuse with Room and Meeting keyword, both are same thing 😃`**
-
-- `Sessions` - A particular duration you spend in a given meeting is a referred as session, you can have multiple session of a particular meetingId.
-- `Participant` - Participant represents someone who is attending the meeting's session, `local partcipant` represents self (You), for this self, other participants are `remote participants`.
-- `Stream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
-
-
+<br/>
 
 ## Token Generation
 
-Token is used to create and validate a meeting using API and also initialise a meeting.
+A token is used to create a room with the API and to join it.
 
-🛠️ `Development Environment`:
+- For development, use a temporary token from the [VideoSDK dashboard](https://app.videosdk.live/api-keys).
+- For production, set up an authentication server to authorize users. See [videosdk-rtc-api-server-examples](https://github.com/videosdk-live/videosdk-rtc-api-server-examples).
 
-- For development, you can use temporary token. Visit VideoSDK [dashboard](https://app.videosdk.live/api-keys) to generate temporary token.
-
-🌐 `Production Environment`:
-
-- For production, you have to set up an authentication server to authorize users. Follow our official example repositories to setup authentication server, [videosdk-rtc-api-server-examples](https://github.com/videosdk-live/videosdk-rtc-api-server-examples)
-
-
-
-
+<br/>
 ## Examples
 
 ### Examples for Conference

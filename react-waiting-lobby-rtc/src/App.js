@@ -1,266 +1,217 @@
 import "./App.css";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  MeetingProvider,
-  MeetingConsumer,
-  useMeeting,
+  RoomProvider,
+  VideoView,
+  useMe,
   useParticipant,
-  VideoPlayer,
+  useRoom,
 } from "@videosdk.live/react-sdk";
-import { createMeeting, hostToken, guestToken } from "./API";
+import { createRoom, hostToken, guestToken } from "./API";
 
-function JoinScreen({ getMeetingAndToken }) {
-  const [meetingId, setMeetingId] = useState(null);
+function JoinScreen({ getRoomAndToken }) {
+  const [roomId, setRoomId] = useState("");
   const onClick = async () => {
-    await getMeetingAndToken(meetingId);
+    await getRoomAndToken(roomId);
   };
   return (
     <div>
       <input
         type="text"
-        placeholder="Enter Meeting Id"
+        placeholder="Enter Room Id"
         onChange={(e) => {
-          setMeetingId(e.target.value);
+          setRoomId(e.target.value);
         }}
       />
       <button onClick={onClick}>Join</button>
       {" or "}
-      <button onClick={onClick}>Create Meeting</button>
+      <button onClick={onClick}>Create Room</button>
     </div>
   );
 }
 
-function ParticipantView(props) {
-  const micRef = useRef(null);
-  const { micStream, webcamOn, micOn, isLocal, displayName } = useParticipant(
-    props.participantId
-  );
-
-  useEffect(() => {
-    if (micRef.current) {
-      if (micOn && micStream) {
-        const mediaStream = new MediaStream();
-        mediaStream.addTrack(micStream.track);
-
-        micRef.current.srcObject = mediaStream;
-        micRef.current
-          .play()
-          .catch((error) =>
-            console.error("videoElem.current.play() failed", error)
-          );
-      } else {
-        micRef.current.srcObject = null;
-      }
-    }
-  }, [micStream, micOn]);
+function ParticipantView({ participant }) {
+  const { name, cameras, microphones } = useParticipant(participant);
+  const cameraOn = cameras.some((camera) => camera.on);
+  const micOn = microphones.some((microphone) => microphone.on);
 
   return (
-    <div key={props.participantId}>
+    <div>
       <p>
-        Participant: {displayName} | Webcam: {webcamOn ? "ON" : "OFF"} | Mic:{" "}
+        Participant: {name} | Webcam: {cameraOn ? "ON" : "OFF"} | Mic:{" "}
         {micOn ? "ON" : "OFF"}
       </p>
-      <audio ref={micRef} autoPlay muted={isLocal} />
-      {webcamOn && (
-        <VideoPlayer
-          participantId={props.participantId} // Required
-          type="video" // "video" or "share"
-          containerStyle={{
-            height: "200px",
-            width: "300px",
-          }}
-          className="h-full"
-          classNameVideo="h-full"
-          videoStyle={{}}
-        />
-      )}
+      {/* The call's sound plays by itself. */}
+      <VideoView
+        participant={participant}
+        style={{
+          height: "200px",
+          width: "300px",
+          display: cameraOn ? undefined : "none",
+        }}
+      />
     </div>
   );
 }
 
-function Controls() {
-  const { leave, toggleMic, toggleWebcam } = useMeeting();
-
-  const handleLeave = async () => {
-    try {
-      await leave();
-    } catch (error) {
-      console.error("Failed to leave meeting", error);
-    }
-  };
+function Controls({ onLeave }) {
+  const { cameras, microphones, setCamera, setMic } = useMe();
 
   const handleToggleMic = async () => {
     try {
-      await toggleMic();
+      await setMic(!microphones.some((microphone) => microphone.on));
     } catch (error) {
-      console.error("Failed to toggle mic", error);
+      console.error("Failed to toggle mic", error.code);
     }
   };
 
   const handleToggleWebcam = async () => {
     try {
-      await toggleWebcam();
+      await setCamera(!cameras.some((camera) => camera.on));
     } catch (error) {
-      console.error("Failed to toggle webcam", error);
+      console.error("Failed to toggle webcam", error.code);
     }
   };
 
   return (
     <div>
-      <button onClick={handleLeave}>Leave</button>
+      <button onClick={onLeave}>Leave</button>
       <button onClick={handleToggleMic}>toggleMic</button>
       <button onClick={handleToggleWebcam}>toggleWebcam</button>
     </div>
   );
 }
 
-function MeetingView(props) {
-  const { setIsHost } = props;
-  const [joined, setJoined] = useState(null);
-  const [requestedEntries, setRequestedEntries] = useState([]);
+// Someone waiting in the lobby, with the host's two answers
+function LobbyRequest({ participant }) {
+  const { name } = useParticipant(participant);
+  const { moderation } = useRoom();
 
-  const { join, participants } = useMeeting({
-    onMeetingJoined: () => {
-      setJoined("JOINED");
-    },
-    onMeetingLeft: () => {
-      props.onMeetingLeave();
-    },
-    onEntryRequested: (data) => {
-      console.log("entry requested");
-      const { participantId, name, allow, deny } = data;
-
-      setRequestedEntries((s) => [...s, { participantId, name, allow, deny }]);
-    },
-    onEntryResponded(participantId, decision) {
-      console.log("entry responded");
-
-      setRequestedEntries((s) =>
-        s.filter((p) => p.participantId !== participantId)
-      );
-
-      if (decision === "allowed") {
-        // entry allowed
-      } else {
-        // entry denied
-      }
-    },
-  });
-  const joinMeeting = async () => {
-    setJoined("JOINING");
+  const handleAllow = async () => {
     try {
-      await join();
+      await moderation.admit(participant);
     } catch (error) {
-      console.error("Failed to join meeting", error);
-      setJoined(null);
+      console.error("Failed to allow participant", error.code);
     }
   };
-
-  const joinHostMeeting = async () => {
-    setIsHost(true);
-    setJoined("JOINING");
+  const handleDeny = async () => {
     try {
-      await join();
+      await moderation.deny(participant);
     } catch (error) {
-      console.error("Failed to join meeting", error);
-      setJoined(null);
+      console.error("Failed to deny participant", error.code);
     }
   };
 
   return (
+    <div>
+      <p>{name} wants to join the room</p>
+      <button onClick={handleAllow}>Allow</button>
+      <button onClick={handleDeny} style={{ marginLeft: 8 }}>
+        Deny
+      </button>
+    </div>
+  );
+}
+
+function RoomView({ roomId, onRoomLeave }) {
+  const [waiting, setWaiting] = useState(false);
+  const started = useRef(false);
+  const { me, setCamera, setMic } = useMe({
+    onLobbyEntered: () => setWaiting(true),
+    onRoomLeft: () => onRoomLeave(),
+  });
+  const { room, participants, lobby, join, leave } = useRoom();
+
+  // Joins once, as soon as the role is picked
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+
+    const joinRoom = async () => {
+      // Each on its own, so a blocked camera or mic never stops the join.
+      await setCamera(true).catch((error) =>
+        console.error("Failed to turn on webcam", error.code)
+      );
+      await setMic(true).catch((error) =>
+        console.error("Failed to turn on mic", error.code)
+      );
+      try {
+        // A guest's join waits here until a host answers
+        await join();
+      } catch (error) {
+        // ENTRY_DENIED: the host turned you away
+        console.error("Failed to join room", error.code);
+        await setCamera(false).catch(() => {});
+        await setMic(false).catch(() => {});
+        onRoomLeave();
+      }
+    };
+    joinRoom();
+  }, [join, onRoomLeave, setCamera, setMic]);
+
+  return (
     <div className="container">
-      <h3>Meeting Id: {props.meetingId}</h3>
-      {joined && joined == "JOINED" ? (
+      <h3>Room Id: {roomId}</h3>
+      {room ? (
         <div>
-          <Controls />
-          {requestedEntries.map(({ participantId, name, allow, deny }) => {
-            const handleAllow = async () => {
-              try {
-                await allow();
-              } catch (error) {
-                console.error("Failed to allow participant", error);
-              }
-            };
-            const handleDeny = async () => {
-              try {
-                await deny();
-              } catch (error) {
-                console.error("Failed to deny participant", error);
-              }
-            };
-            return (
-              <React.Fragment key={participantId}>
-                <p>{name} wants to join Meeting</p>
-                <button onClick={handleAllow}>Allow</button>
-                <button onClick={handleDeny} style={{ marginLeft: 8 }}>
-                  Deny
-                </button>
-              </React.Fragment>
-            );
-          })}
-          {[...participants.keys()].map((participantId) => (
-            <ParticipantView
-              participantId={participantId}
-              key={participantId}
-            />
+          <Controls onLeave={leave} />
+          {lobby.map((participant) => (
+            <LobbyRequest participant={participant} key={participant.id} />
+          ))}
+          {[me, ...participants].map((participant) => (
+            <ParticipantView participant={participant} key={participant.id} />
           ))}
         </div>
-      ) : joined && joined == "JOINING" ? (
-        <p>Joining the meeting...</p>
       ) : (
-        <>
-          <button onClick={joinHostMeeting}>Join As a Host</button>
-          <button onClick={joinMeeting} style={{ marginLeft: 8 }}>
-            Join As a Guest
-          </button>
-        </>
+        <p>
+          {waiting ? "Waiting for the host to let you in..." : "Joining the room..."}
+        </p>
       )}
     </div>
   );
 }
 
 function App() {
-  const [meetingId, setMeetingId] = useState(null);
-  const [isHost, setIsHost] = useState(false);
+  const [roomId, setRoomId] = useState(null);
+  // The token you join with: the host's or the guest's
+  const [token, setToken] = useState(null);
 
-  const getMeetingAndToken = async (id) => {
-    const meetingId =
-      id == null ? await createMeeting({ token: hostToken }) : id;
-
-    if (id) {
-      setMeetingId(meetingId);
-    } else {
-      setIsHost(true);
-      setMeetingId(meetingId);
+  const getRoomAndToken = async (id) => {
+    try {
+      setRoomId(id ? id : await createRoom({ token: hostToken }));
+    } catch (error) {
+      console.error("Failed to create room", error.message);
     }
   };
 
-  const onMeetingLeave = () => {
-    setMeetingId(null);
+  const onRoomLeave = () => {
+    setToken(null);
+    setRoomId(null);
   };
 
-  return (hostToken || guestToken) && meetingId ? (
-    <MeetingProvider
-      config={{
-        meetingId,
-        micEnabled: true,
-        webcamEnabled: true,
-        name: "C.V. Raman",
-      }}
-      token={isHost ? hostToken : guestToken}
+  if (!roomId) return <JoinScreen getRoomAndToken={getRoomAndToken} />;
+
+  if (!token) {
+    return (
+      <div className="container">
+        <h3>Room Id: {roomId}</h3>
+        <button onClick={() => setToken(hostToken)}>Join As a Host</button>
+        <button onClick={() => setToken(guestToken)} style={{ marginLeft: 8 }}>
+          Join As a Guest
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <RoomProvider
+      roomId={roomId}
+      token={token}
+      name="C.V. Raman"
+      roomOptions={{ autoSubscribe: true }}
     >
-      <MeetingConsumer>
-        {() => (
-          <MeetingView
-            meetingId={meetingId}
-            onMeetingLeave={onMeetingLeave}
-            setIsHost={setIsHost}
-          />
-        )}
-      </MeetingConsumer>
-    </MeetingProvider>
-  ) : (
-    <JoinScreen getMeetingAndToken={getMeetingAndToken} />
+      <RoomView roomId={roomId} onRoomLeave={onRoomLeave} />
+    </RoomProvider>
   );
 }
 

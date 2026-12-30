@@ -1,43 +1,21 @@
-<div *ngIf="showJoinScreen">
-  <app-join-screen
-    (validateMeeting)="validateMeeting($event)"
-    (createMeeting)="createMeeting()"
-  ></app-join-screen>
-</div>
-<div *ngIf="showMeetingScreen">
-  <!-- topbar STart -->
-  <app-top-bar
-    [meetingId]="meetingId"
-    [showTopBar]="showTopBar"
-    (toogleWebcam)="toogleWebcam()"
-    (toogleMic)="toogleMic()"
-    (toggleScreenShare)="toggleScreenShare()"
-    (leaveMeeting)="leaveMeeting()"
-  ></app-top-bar>
-  <!-- topbar End -->
+<p>{{ message }}</p>
 
-  <!-- Meeting Container -->
-  <div
-    style="
-      display: flex;
-      flex-direction: column;
-      overflow-y: auto;
-      max-height: calc(100vh - 85px);
-    "
-  >
-    <div class="container">
-      <div
-        #participantGridContainer
-        id="participant-grid-container"
-        class="row"
-      ></div>
-      <div
-      #participantScreenShareContainer
-      id="participant-screen-container"
-      style="width:360px;aspect-ratio: 16/9;border-radius: 10px;display: none;"
-      ></div>
-    </div>
-  </div>
+<app-join-screen
+  *ngIf="!showRoomScreen"
+  (createRoom)="createRoom()"
+  (validateRoom)="validateRoom($event)"
+></app-join-screen>
+
+<div [hidden]="!showRoomScreen">
+  <app-top-bar
+    [roomId]="roomId"
+    (toggleWebcam)="toggleWebcam()"
+    (toggleMic)="toggleMic()"
+    (toggleScreenShare)="toggleScreenShare()"
+    (leaveRoom)="leaveRoom()"
+  ></app-top-bar>
+  <div #participantGrid></div>
+  <div #screenShare></div>
 </div>
 
 <router-outlet></router-outlet>

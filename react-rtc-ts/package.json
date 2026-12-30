@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@videosdk.live/react-sdk": "^1.1.1",
+    "@videosdk.live/react-sdk": "2.0.0-beta.3",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },

@@ -33,7 +33,7 @@ A web app where hosts publish their camera and mic and an audience watches and l
 
 ## Host and Audience
 
-This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.1. The token's grant decides what you may do: the host token needs `canPublish` and `canSubscribe`, the audience token `canSubscribe` only. To switch role, the app leaves and joins again with the other token.
+This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.3. The token's grant decides what you may do: the host token needs `canPublish` and `canSubscribe`, the audience token `canSubscribe` only. To switch role, the app leaves and joins again with the other token.
 
 ## Documentation
 

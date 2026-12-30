@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@videosdk.live/js-sdk": "2.0.0-beta.1"
+    "@videosdk.live/js-sdk": "2.0.0-beta.3"
   },
   "devDependencies": {
     "typescript": "~7.0.2",

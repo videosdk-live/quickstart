@@ -1,27 +1,23 @@
 import "./App.css";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  MeetingProvider,
-  MeetingConsumer,
-  useMeeting,
+  RoomProvider,
+  VideoSDK,
+  VideoView,
+  useMe,
+  useMessages,
   useParticipant,
-  Constants,
-  usePubSub,
-  VideoPlayer,
+  useRoom,
 } from "@videosdk.live/react-sdk";
 import Hls from "hls.js";
 
-import { authToken, createMeeting } from "./API";
+import { authToken, viewerToken, createRoom } from "./API";
 
-function JoinScreen({ getMeetingAndToken, setMode }) {
-  const [meetingId, setMeetingId] = useState(null);
-  const onClick = async (mode) => {
-    setMode(mode);
-    await getMeetingAndToken(meetingId);
-  };
+function JoinScreen({ getRoomAndToken }) {
+  const [roomId, setRoomId] = useState("");
   return (
     <div className="container">
-      <button onClick={() => onClick("SEND_AND_RECV")}>Create Meeting</button>
+      <button onClick={() => getRoomAndToken(null, "host")}>Create Room</button>
       <br />
       <br />
       {" or "}
@@ -29,62 +25,40 @@ function JoinScreen({ getMeetingAndToken, setMode }) {
       <br />
       <input
         type="text"
-        placeholder="Enter Meeting Id"
+        placeholder="Enter Room Id"
         onChange={(e) => {
-          setMeetingId(e.target.value);
+          setRoomId(e.target.value);
         }}
       />
       <br />
       <br />
-      <button onClick={() => onClick("SEND_AND_RECV")}>Join as Host</button>
+      <button onClick={() => getRoomAndToken(roomId, "host")}>
+        Join as Host
+      </button>
       {" | "}
-      <button onClick={() => onClick("SIGNALLING_ONLY")}>Join as Viewer</button>
+      <button onClick={() => getRoomAndToken(roomId, "viewer")}>
+        Join as Viewer
+      </button>
     </div>
   );
 }
 
-function ParticipantView(props) {
-  const micRef = useRef(null);
-  const { micStream, webcamOn, micOn, isLocal, displayName } = useParticipant(
-    props.participantId
-  );
-
-  useEffect(() => {
-    if (micRef.current) {
-      if (micOn && micStream) {
-        const mediaStream = new MediaStream();
-        mediaStream.addTrack(micStream.track);
-
-        micRef.current.srcObject = mediaStream;
-        micRef.current
-          .play()
-          .catch((error) =>
-            console.error("videoElem.current.play() failed", error)
-          );
-      } else {
-        micRef.current.srcObject = null;
-      }
-    }
-  }, [micStream, micOn]);
+function ParticipantView({ participant }) {
+  const { name, cameras, microphones } = useParticipant(participant);
+  const cameraOn = cameras.some((camera) => camera.on);
+  const micOn = microphones.some((microphone) => microphone.on);
 
   return (
-    <div key={props.participantId}>
+    <div>
       <p>
-        Participant: {displayName} | Webcam: {webcamOn ? "ON" : "OFF"} | Mic:{" "}
+        Participant: {name} | Webcam: {cameraOn ? "ON" : "OFF"} | Mic:{" "}
         {micOn ? "ON" : "OFF"}
       </p>
-      <audio ref={micRef} autoPlay muted={isLocal} />
-      {webcamOn && (
-        <VideoPlayer
-          participantId={props.participantId} // Required
-          type="video" // "video" or "share"
-          containerStyle={{
-            height: "200px",
-            width: "300px",
-          }}
-          className="h-full"
-          classNameVideo="h-full"
-          videoStyle={{}}
+      {/* The call's sound plays by itself */}
+      {cameraOn && (
+        <VideoView
+          participant={participant}
+          style={{ height: "200px", width: "300px" }}
         />
       )}
     </div>
@@ -92,28 +66,28 @@ function ParticipantView(props) {
 }
 
 function TemplateManager() {
-  const [bgColor, setBgColor] = useState(null);
-  const [viewerMessage, setViewerMessage] = useState(null);
+  const [bgColor, setBgColor] = useState("");
+  const [viewerMessage, setViewerMessage] = useState("");
 
-  const { publish: publishBgColor } = usePubSub("CHANGE_BACKGROUND");
-  const { publish: publishViewerMessage } = usePubSub("VIEWER_MESSAGE");
+  const { send: sendBgColor } = useMessages("CHANGE_BACKGROUND");
+  const { send: sendViewerMessage } = useMessages("VIEWER_MESSAGE");
 
   async function handleChangeLivestreamBackground() {
     try {
-      await publishBgColor(bgColor, { persist: true });
+      await sendBgColor(bgColor, { persist: true });
+      setBgColor("");
     } catch (error) {
-      console.error("Failed to publish background change", error);
+      console.error("Failed to publish background change", error.code);
     }
-    setBgColor(null);
   }
 
   async function handleViewerMessage() {
     try {
-      await publishViewerMessage(viewerMessage, { persist: true });
+      await sendViewerMessage(viewerMessage, { persist: true });
+      setViewerMessage("");
     } catch (error) {
-      console.error("Failed to publish viewer message", error);
+      console.error("Failed to publish viewer message", error.code);
     }
-    setViewerMessage(null);
   }
 
   return (
@@ -138,6 +112,7 @@ function TemplateManager() {
           onChange={(e) => {
             setViewerMessage(e.target.value);
           }}
+          value={viewerMessage}
         />
         <button onClick={handleViewerMessage}>Notify Viewers</button>
       </div>
@@ -145,36 +120,29 @@ function TemplateManager() {
   );
 }
 
-function Controls() {
-  const { leave, toggleMic, toggleWebcam, stopHls, meetingId } = useMeeting();
-
-  const handleLeave = async () => {
-    try {
-      await leave();
-    } catch (error) {
-      console.error("Failed to leave meeting", error);
-    }
-  };
+function Controls({ onLeave }) {
+  const { cameras, microphones, setCamera, setMic } = useMe();
+  const { id, stopHls } = useRoom();
 
   const handleToggleMic = async () => {
     try {
-      await toggleMic();
+      await setMic(!microphones.some((microphone) => microphone.on));
     } catch (error) {
-      console.error("Failed to toggle mic", error);
+      console.error("Failed to toggle mic", error.code);
     }
   };
 
   const handleToggleWebcam = async () => {
     try {
-      await toggleWebcam();
+      await setCamera(!cameras.some((camera) => camera.on));
     } catch (error) {
-      console.error("Failed to toggle webcam", error);
+      console.error("Failed to toggle webcam", error.code);
     }
   };
 
   const handleStartHls = async () => {
     const url = `https://api.videosdk.live/v2/hls/start`;
-    const templateUrl = `https://lab.videosdk.live/react-custom-template-demo?meetingId=${meetingId}&token=${authToken}`;
+    const templateUrl = `https://lab.videosdk.live/react-custom-template-demo?meetingId=${id}&token=${authToken}`;
     const options = {
       method: "POST",
       headers: {
@@ -182,7 +150,7 @@ function Controls() {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        roomId: meetingId,
+        roomId: id,
         templateUrl: templateUrl,
       }),
     };
@@ -202,13 +170,13 @@ function Controls() {
     try {
       await stopHls();
     } catch (error) {
-      console.error("Failed to stop HLS", error);
+      console.error("Failed to stop HLS", error.code);
     }
   };
 
   return (
     <div>
-      <button onClick={handleLeave}>Leave</button>
+      <button onClick={onLeave}>Leave</button>
       &emsp;|&emsp;
       <button onClick={handleToggleMic}>toggleMic</button>
       <button onClick={handleToggleWebcam}>toggleWebcam</button>
@@ -219,277 +187,298 @@ function Controls() {
   );
 }
 
-function SpeakerView() {
-  const { participants, hlsState } = useMeeting();
-  const speakers = [...participants.values()].filter((participant) => {
-    return participant.mode == Constants.modes.SEND_AND_RECV;
-  });
+function SpeakerView({ onLeave }) {
+  const { me } = useMe();
+  const { hls, participants, getParticipants } = useRoom();
+  const [publisherIds, setPublisherIds] = useState([]);
+
+  // A host hears about everyone, so ask which of them can publish
+  useEffect(() => {
+    let isCurrent = true;
+    const readPublishers = async () => {
+      try {
+        const result = await getParticipants({
+          from: ["who_can_publish"],
+          limit: 100,
+        });
+        if (isCurrent) {
+          setPublisherIds(result.participants.map((person) => person.id));
+        }
+      } catch (error) {
+        console.error("Failed to read the hosts", error.code);
+      }
+    };
+    readPublishers();
+    return () => {
+      isCurrent = false;
+    };
+  }, [participants, getParticipants]);
+
+  const hosts = participants.filter((person) =>
+    publisherIds.includes(person.id),
+  );
+  const viewers = participants.filter(
+    (person) => !publisherIds.includes(person.id),
+  );
+
   return (
     <div>
-      <p>Current HLS State: {hlsState}</p>
-      <Controls />
+      <p>Current HLS State: {hls?.type}</p>
+      <Controls onLeave={onLeave} />
       <br />
       <TemplateManager />
-      {speakers.map((participant) => (
-        <ParticipantView participantId={participant.id} key={participant.id} />
+      {[me, ...hosts].map((participant) => (
+        <ParticipantView participant={participant} key={participant.id} />
       ))}
-      <ViewerList />
+      <ViewerList viewers={viewers} />
     </div>
   );
 }
 
-function ViewerList() {
-  const { participants } = useMeeting();
+function ViewerList({ viewers }) {
+  const { send } = useMessages("CHANGE_MODE", {}, { oldMessageLimit: 0 });
 
-  //Filtering only viewer participant
-  const viewers = [...participants.values()].filter((participant) => {
-    return participant.mode == Constants.modes.SIGNALLING_ONLY;
-  });
+  const requestToJoin = async (participantId) => {
+    try {
+      await send("join-as-host", { sendOnly: [participantId] });
+    } catch (error) {
+      console.error("Failed to publish livestream request", error.code);
+    }
+  };
 
   return (
     <div>
       <p>Viewer list: </p>
-      {viewers.map((participant) => {
-        return <ViewerListItem participantId={participant.id} />;
-      })}
+      {viewers.map((participant) => (
+        <ViewerListItem
+          participant={participant}
+          onRequest={requestToJoin}
+          key={participant.id}
+        />
+      ))}
     </div>
   );
 }
 
-function ViewerListItem({ participantId }) {
-  const { displayName } = useParticipant(participantId);
-  const { publish } = usePubSub(`CHANGE_MODE_${participantId}`);
-  const onClickRequestJoinLiveStream = async () => {
-    try {
-      await publish("SEND_AND_RECV");
-    } catch (error) {
-      console.error("Failed to publish livestream request", error);
-    }
-  };
+function ViewerListItem({ participant, onRequest }) {
+  const { name } = useParticipant(participant);
   return (
     <div>
-      {displayName}{" "}
-      <button
-        onClick={() => {
-          onClickRequestJoinLiveStream();
-        }}
-      >
+      {name}{" "}
+      <button onClick={() => onRequest(participant.id)}>
         Request to join Livestream
       </button>
     </div>
   );
 }
 
-function ViewerView() {
-  // States to store playbackHls url and current HLS state
+function ViewerView({ onAcceptRequest }) {
   const playerRef = useRef(null);
-  const { hlsUrls, hlsState } = useMeeting();
+  const { hls: hlsState } = useRoom();
+  const [request, setRequest] = useState(null);
+  useMessages(
+    "CHANGE_MODE",
+    { onDataReceived: ({ message }) => setRequest(message) },
+    { oldMessageLimit: 0 },
+  );
+  const playbackUrl =
+    hlsState?.type === "live" && hlsState.playable
+      ? hlsState.urls?.playbackUrl
+      : null;
 
   useEffect(() => {
-    if (hlsUrls.playbackHlsUrl && hlsState == "HLS_PLAYABLE") {
-      if (Hls.isSupported()) {
-        const hls = new Hls({
-          maxLoadingDelay: 1, // max video loading delay used in automatic start level selection
-          defaultAudioCodec: "mp4a.40.2", // default audio codec
-          maxBufferLength: 0, // If buffer length is/become less than this value, a new fragment will be loaded
-          maxMaxBufferLength: 1, // Hls.js will never exceed this value
-          startLevel: 0, // Start playback at the lowest quality level
-          startPosition: -1, // set -1 playback will start from intialtime = 0
-          maxBufferHole: 0.001, // 'Maximum' inter-fragment buffer hole tolerance that hls.js can cope with when searching for the next fragment to load.
-          highBufferWatchdogPeriod: 0, // if media element is expected to play and if currentTime has not moved for more than highBufferWatchdogPeriod and if there are more than maxBufferHole seconds buffered upfront, hls.js will jump buffer gaps, or try to nudge playhead to recover playback.
-          nudgeOffset: 0.05, // In case playback continues to stall after first playhead nudging, currentTime will be nudged evenmore following nudgeOffset to try to restore playback. media.currentTime += (nb nudge retry -1)*nudgeOffset
-          nudgeMaxRetry: 1, // Max nb of nudge retries before hls.js raise a fatal BUFFER_STALLED_ERROR
-          maxFragLookUpTolerance: 0.1, // This tolerance factor is used during fragment lookup.
-          liveSyncDurationCount: 1, // if set to 3, playback will start from fragment N-3, N being the last fragment of the live playlist
-          abrEwmaFastLive: 1, // Fast bitrate Exponential moving average half-life, used to compute average bitrate for Live streams.
-          abrEwmaSlowLive: 3, // Slow bitrate Exponential moving average half-life, used to compute average bitrate for Live streams.
-          abrEwmaFastVoD: 1, // Fast bitrate Exponential moving average half-life, used to compute average bitrate for VoD streams
-          abrEwmaSlowVoD: 3, // Slow bitrate Exponential moving average half-life, used to compute average bitrate for VoD streams
-          maxStarvationDelay: 1, // ABR algorithm will always try to choose a quality level that should avoid rebuffering
-        });
-
-        let player = document.querySelector("#hlsPlayer");
-
-        hls.loadSource(hlsUrls.playbackHlsUrl);
-        hls.attachMedia(player);
-      } else {
-        if (typeof playerRef.current?.play === "function") {
-          playerRef.current.src = hlsUrls.playbackHlsUrl;
-          playerRef.current.play();
-        }
-      }
+    const video = playerRef.current;
+    if (!playbackUrl || !video) return;
+    if (!Hls.isSupported()) {
+      video.src = playbackUrl;
+      return;
     }
-  }, [hlsUrls, hlsState]);
+    const player = new Hls({
+      maxLoadingDelay: 1, // max video loading delay used in automatic start level selection
+      defaultAudioCodec: "mp4a.40.2", // default audio codec
+      maxBufferLength: 0, // If buffer length is/become less than this value, a new fragment will be loaded
+      maxMaxBufferLength: 1, // Hls.js will never exceed this value
+      startLevel: 0, // Start playback at the lowest quality level
+      startPosition: -1, // set -1 playback will start from intialtime = 0
+      maxBufferHole: 0.001, // 'Maximum' inter-fragment buffer hole tolerance that hls.js can cope with when searching for the next fragment to load.
+      highBufferWatchdogPeriod: 0, // if media element is expected to play and if currentTime has not moved for more than highBufferWatchdogPeriod and if there are more than maxBufferHole seconds buffered upfront, hls.js will jump buffer gaps, or try to nudge playhead to recover playback.
+      nudgeOffset: 0.05, // In case playback continues to stall after first playhead nudging, currentTime will be nudged evenmore following nudgeOffset to try to restore playback. media.currentTime += (nb nudge retry -1)*nudgeOffset
+      nudgeMaxRetry: 1, // Max nb of nudge retries before hls.js raise a fatal BUFFER_STALLED_ERROR
+      maxFragLookUpTolerance: 0.1, // This tolerance factor is used during fragment lookup.
+      liveSyncDurationCount: 1, // if set to 3, playback will start from fragment N-3, N being the last fragment of the live playlist
+      abrEwmaFastLive: 1, // Fast bitrate Exponential moving average half-life, used to compute average bitrate for Live streams.
+      abrEwmaSlowLive: 3, // Slow bitrate Exponential moving average half-life, used to compute average bitrate for Live streams.
+      abrEwmaFastVoD: 1, // Fast bitrate Exponential moving average half-life, used to compute average bitrate for VoD streams
+      abrEwmaSlowVoD: 3, // Slow bitrate Exponential moving average half-life, used to compute average bitrate for VoD streams
+      maxStarvationDelay: 1, // ABR algorithm will always try to choose a quality level that should avoid rebuffering
+    });
+
+    player.loadSource(playbackUrl);
+    player.attachMedia(video);
+    return () => player.destroy();
+  }, [playbackUrl]);
 
   return (
     <div>
-      {hlsState != "HLS_PLAYABLE" ? (
+      {request && (
+        <div>
+          {request.senderName} requested you to join Livestream
+          <button onClick={onAcceptRequest}>Accept</button>
+          <button onClick={() => setRequest(null)}>Reject</button>
+        </div>
+      )}
+      {playbackUrl ? (
+        <div>
+          <video
+            ref={playerRef}
+            autoPlay
+            controls
+            style={{ width: "100%", height: "100%" }}
+            playsInline
+            muted
+            onError={(err) => {
+              console.log(err, "hls video error");
+            }}
+          ></video>
+        </div>
+      ) : (
         <div>
           <p>HLS has not started yet or is stopped</p>
         </div>
-      ) : (
-        hlsState == "HLS_PLAYABLE" && (
-          <div>
-            <video
-              ref={playerRef}
-              id="hlsPlayer"
-              autoPlay={true}
-              controls
-              style={{ width: "100%", height: "100%" }}
-              playsinline
-              playsInline
-              muted={true}
-              playing
-              onError={(err) => {
-                console.log(err, "hls video error");
-              }}
-            ></video>
-          </div>
-        )
       )}
     </div>
   );
 }
 
-function Container(props) {
-  const [joined, setJoined] = useState(null);
-  const { join, localParticipant, changeMode } = useMeeting();
-  const mMeeting = useMeeting({
-    onMeetingJoined: async () => {
-      setJoined("JOINED");
-      try {
-        if (mMeetingRef.current.localParticipant.mode == "SEND_AND_RECV") {
-          await mMeetingRef.current.localParticipant.pin();
-        }
-      } catch (error) {
-        console.error("Failed to pin local participant", error);
-      }
-    },
-    onMeetingLeft: () => {
-      props.onMeetingLeave();
-    },
-    onParticipantModeChanged: async (data) => {
-      const localParticipant = mMeetingRef.current.localParticipant;
-      if (data.participantId == localParticipant.id) {
-        try {
-          if (data.mode == Constants.modes.SEND_AND_RECV) {
-            await localParticipant.pin();
-          } else {
-            await localParticipant.unpin();
-          }
-        } catch (error) {
-          console.error("Failed to update pin state", error);
-        }
-      }
-    },
-    onError: (error) => {
-      alert(error.message);
-    },
-    onHlsStateChanged: (data) => {
-      console.log("HLS State Changed", data);
+function Container({ setRole, onRoomLeave }) {
+  const { id, grant, join, leave } = useRoom();
+  const [joining, setJoining] = useState(false);
+  // True while accepting a request leaves and rejoins as a host
+  const switching = useRef(false);
+  const { pin, setId } = useMe({
+    onRoomLeft: () => {
+      if (!switching.current) onRoomLeave();
     },
   });
-  const joinMeeting = async () => {
-    setJoined("JOINING");
+
+  // Pin yourself once you join as a host, if your token lets you pin
+  const canPin = grant?.canPublish && grant?.canModerateMedia;
+  useEffect(() => {
+    if (canPin) {
+      pin().catch((error) => {
+        console.error("Failed to pin the local participant", error.code);
+      });
+    }
+  }, [canPin, pin]);
+
+  const joinRoom = async () => {
+    setJoining(true);
     try {
       await join();
     } catch (error) {
-      console.error("Failed to join meeting", error);
-      setJoined(null);
+      console.error("Failed to join room", error.code);
     }
+    setJoining(false);
   };
 
-  const mMeetingRef = useRef(mMeeting);
+  // Leaves, then the effect below rejoins with the host token
+  const becomeHost = async () => {
+    switching.current = true;
+    setRole("host");
+    await leave();
+  };
+
   useEffect(() => {
-    mMeetingRef.current = mMeeting;
-  }, [mMeeting]);
-
-  const [joinLivestreamRequest, setJoinLivestreamRequest] = useState();
-
-  const pubsub = usePubSub(`CHANGE_MODE_${localParticipant?.id}`, {
-    onMessageReceived: (pubSubMessage) => {
-      setJoinLivestreamRequest(pubSubMessage);
-    },
-  });
+    if (!switching.current || id !== null) return;
+    switching.current = false;
+    const rejoin = async () => {
+      try {
+        // A new id, so the rejoin takes the new token's grant
+        await setId(Math.random().toString(36).slice(2, 10));
+      } catch (error) {
+        console.error("Failed to set the participant id", error.code);
+      }
+      await joinRoom();
+    };
+    rejoin();
+  }, [id]);
 
   return (
     <div className="container">
-      <h3>Meeting Id: {props.meetingId}</h3>
-      {joined && joined == "JOINED" ? (
-        mMeeting.localParticipant.mode == Constants.modes.SEND_AND_RECV ? (
-          <SpeakerView />
-        ) : mMeeting.localParticipant.mode ==
-          Constants.modes.SIGNALLING_ONLY ? (
-          <>
-            {joinLivestreamRequest && (
-              <div>
-                {joinLivestreamRequest.senderName} requested you to join
-                Livestream
-                <button
-                  onClick={async () => {
-                    try {
-                      await changeMode(joinLivestreamRequest.message);
-                    } catch (error) {
-                      console.error("Failed to change mode", error);
-                    }
-                    setJoinLivestreamRequest(null);
-                  }}
-                >
-                  Accept
-                </button>
-                <button
-                  onClick={() => {
-                    setJoinLivestreamRequest(null);
-                  }}
-                >
-                  Reject
-                </button>
-              </div>
-            )}
-            <ViewerView />
-          </>
-        ) : null
-      ) : joined && joined == "JOINING" ? (
-        <p>Joining the meeting...</p>
+      {grant ? (
+        <>
+          <h3>Room Id: {id}</h3>
+          {grant.canPublish ? (
+            <SpeakerView onLeave={leave} />
+          ) : (
+            <>
+              <button onClick={leave}>Leave</button>
+              <ViewerView onAcceptRequest={becomeHost} />
+            </>
+          )}
+        </>
+      ) : joining ? (
+        <p>Joining the room...</p>
       ) : (
-        <button onClick={joinMeeting}>Join</button>
+        <button onClick={joinRoom}>Join</button>
       )}
     </div>
   );
 }
 
 function App() {
-  const [meetingId, setMeetingId] = useState(null);
-  const [mode, setMode] = useState("SEND_AND_RECV");
-  const getMeetingAndToken = async (id) => {
-    const meetingId =
-      id == null ? await createMeeting({ token: authToken }) : id;
-    setMeetingId(meetingId);
+  const [roomId, setRoomId] = useState(null);
+  // The role picks the token, and the token's grant decides what you may do
+  const [role, setRole] = useState("host");
+  const token = role === "host" ? authToken : viewerToken;
+
+  // Failures with no call to reject, such as a camera that would not start
+  useEffect(
+    () =>
+      VideoSDK.errors.subscribe(({ error }) => {
+        console.error("VideoSDK error", error.code);
+        alert(error.code);
+      }),
+    [],
+  );
+
+  const getRoomAndToken = async (id, nextRole) => {
+    if (!(nextRole === "host" ? authToken : viewerToken)) {
+      console.error("PLEASE PROVIDE TOKEN IN API.js FROM app.videosdk.live");
+      return;
+    }
+    try {
+      const newRoomId = id || (await createRoom({ token: authToken }));
+      setRole(nextRole);
+      setRoomId(newRoomId);
+    } catch (error) {
+      console.error("Failed to create room", error.message);
+    }
   };
 
-  const onMeetingLeave = () => {
-    setMeetingId(null);
+  const onRoomLeave = () => {
+    setRoomId(null);
   };
 
-  return authToken && meetingId ? (
-    <MeetingProvider
-      config={{
-        meetingId,
-        micEnabled: true,
-        webcamEnabled: true,
-        name: "C.V. Raman",
-        mode: mode,
-      }}
-      token={authToken}
+  return token && roomId ? (
+    <RoomProvider
+      roomId={roomId}
+      token={token}
+      name="C.V. Raman"
+      micEnabled={role === "host"}
+      cameraEnabled={role === "host"}
+      roomOptions={
+        // A host sees everyone, for the viewer list. A viewer watches the HLS
+        // stream, so it subscribes to nobody.
+        role === "host"
+          ? { autoSubscribe: true }
+          : { autoSubscribe: false, eventsFrom: ["who_can_publish"] }
+      }
     >
-      <MeetingConsumer>
-        {() => (
-          <Container meetingId={meetingId} onMeetingLeave={onMeetingLeave} />
-        )}
-      </MeetingConsumer>
-    </MeetingProvider>
+      <Container setRole={setRole} onRoomLeave={onRoomLeave} />
+    </RoomProvider>
   ) : (
-    <JoinScreen getMeetingAndToken={getMeetingAndToken} setMode={setMode} />
+    <JoinScreen getRoomAndToken={getRoomAndToken} />
   );
 }
 

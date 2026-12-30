@@ -1,348 +1,219 @@
+const { VideoSDK, VideoSDKError } = window.VideoSDK;
+
 // getting Elements from Dom
+const joinScreen = document.getElementById("join-screen");
+const gridScreen = document.getElementById("grid-screen");
+const createButton = document.getElementById("createRoomBtn");
 const joinButton = document.getElementById("joinBtn");
 const joinGuestButton = document.getElementById("joinGuestBtn");
+const roomIdInput = document.getElementById("roomIdTxt");
+const roomIdHeading = document.getElementById("roomIdHeading");
 const leaveButton = document.getElementById("leaveBtn");
 const toggleMicButton = document.getElementById("toggleMicBtn");
 const toggleWebCamButton = document.getElementById("toggleWebCamBtn");
-const createButton = document.getElementById("createMeetingBtn");
+const requestedEntries = document.getElementById("requestedEntries");
 const videoContainer = document.getElementById("videoContainer");
 const textDiv = document.getElementById("textDiv");
-const requestedEntriesDiv = document.getElementById("requestParticipants");
 
-// declare Variables
-let meeting = null;
-let meetingId = "";
-let isMicOn = false;
-let isWebCamOn = false;
-var isHost = null;
-let requestedEntries = [];
+// you, from page load and across every room
+const me = VideoSDK.me;
+let room = null;
+let watches = [];
+// each tile's camera watch, by participant id
+const tiles = new Map();
 
-function showJoinScreen(message) {
-  document.getElementById("join-screen").style.display = "block";
-  document.getElementById("grid-screen").style.display = "none";
-  textDiv.textContent = message ?? "";
+// SDK calls reject with a VideoSDKError, whose code says what went wrong
+function errorText(text, error) {
+  console.error(text, error);
+  return error instanceof VideoSDKError ? `${text}: ${error.code}` : text;
 }
 
-// Join Host Meeting Button Event Listener
-joinButton.addEventListener("click", async () => {
-  isHost = true;
-  document.getElementById("join-screen").style.display = "none";
-  textDiv.textContent = "Joining the meeting...";
+function showJoinScreen() {
+  joinScreen.style.display = "block";
+  gridScreen.style.display = "none";
+}
 
-  roomId = document.getElementById("meetingIdTxt").value;
-  meetingId = roomId;
+// Join Host Room Button Event Listener
+joinButton.addEventListener("click", () => joinRoom(roomIdInput.value, HOST_TOKEN));
 
-  await initializeMeeting();
-});
+// Join Guest Room Button Event Listener
+joinGuestButton.addEventListener("click", () => joinRoom(roomIdInput.value, GUEST_TOKEN));
 
-// Join Guest Meeting Button Event Listener
-joinGuestButton.addEventListener("click", async () => {
-  isHost = false;
-  document.getElementById("join-screen").style.display = "none";
-  textDiv.textContent = "Joining the meeting...";
-
-  roomId = document.getElementById("meetingIdTxt").value;
-  meetingId = roomId;
-
-  await initializeMeeting();
-});
-
-// Create Meeting Button Event Listener
+// Create Room Button Event Listener
 createButton.addEventListener("click", async () => {
-  isHost = true;
-  document.getElementById("join-screen").style.display = "none";
-  textDiv.textContent = "Please wait, we are joining the meeting";
-
-  const url = `https://api.videosdk.live/v2/rooms`;
-  const options = {
-    method: "POST",
-    headers: {
-      Authorization: TOKEN,
-      "Content-Type": "application/json",
-    },
-  };
+  joinScreen.style.display = "none";
+  textDiv.textContent = "Please wait, we are joining the room";
 
   try {
-    const response = await fetch(url, options);
+    const response = await fetch("https://api.videosdk.live/v2/rooms", {
+      method: "POST",
+      headers: { Authorization: HOST_TOKEN, "Content-Type": "application/json" },
+    });
     if (!response.ok) {
-      throw new Error(`Failed to create meeting: ${response.status}`);
+      throw new Error(`Failed to create room: ${response.status}`);
     }
     const { roomId } = await response.json();
-    meetingId = roomId;
-    await initializeMeeting();
+    await joinRoom(roomId, HOST_TOKEN);
   } catch (error) {
-    console.error("Failed to create meeting", error);
-    showJoinScreen(
-      "Unable to create the meeting. Check your token and try again."
-    );
+    console.error("Failed to create room", error);
+    textDiv.textContent = "Unable to create the room. Check your token and try again.";
+    showJoinScreen();
   }
 });
 
-function manageRequestedEntries(entries = []) {
-  const addEntry = (data) => {
-    entries.push(data);
-  };
+async function joinRoom(roomId, token) {
+  joinScreen.style.display = "none";
+  textDiv.textContent = "Joining the room...";
 
-  const removeEntry = (participantId) => {
-    const filteredEntries = entries.filter(
-      (entry) => entry.participantId !== participantId
-    );
-    entries = filteredEntries;
-  };
-
-  return { entries, addEntry, removeEntry };
-}
-
-// Initialize meeting
-async function initializeMeeting() {
+  // Turn on the camera and mic before the join, so they go out with it.
+  // Each has its own try: if one fails, such as access refused, you still join.
   try {
-    // VideoSDK.config and initMeeting are synchronous in 1.x — no await.
-    window.VideoSDK.config(isHost ? HOST_TOKEN : GUEST_TOKEN);
-
-    meeting = window.VideoSDK.initMeeting({
-      meetingId: meetingId, // required
-      name: "Homi J. Bhabha", // required
-      micEnabled: true, // optional, default: true
-      webcamEnabled: true, // optional, default: true
-    });
-
-    await meeting.join();
+    await me.setCamera(true);
   } catch (error) {
-    console.error("Failed to initialize meeting", error);
-    showJoinScreen("Unable to join the meeting. Please try again.");
-    return;
+    console.error("Could not turn on the camera", error);
+  }
+  try {
+    await me.setMic(true);
+  } catch (error) {
+    console.error("Could not turn on the mic", error);
   }
 
-  // creating local participant
-  createLocalParticipant();
-
-  // setting local participant stream
-  meeting.localParticipant.on("stream-enabled", (stream) => {
-    setTrack(stream, null, meeting.localParticipant, true);
+  // A guest waits here until a host answers; subscribe before joining
+  const stopLobby = me.lobbyEntered.subscribe(() => {
+    textDiv.textContent = "Waiting for the host to let you in...";
   });
+  try {
+    await me.setName("Homi J. Bhabha");
+    room = await me.join(roomId, token, { autoSubscribe: true });
+  } catch (error) {
+    // ENTRY_DENIED: the host turned you away
+    textDiv.textContent = errorText("Could not join", error);
+    await turnOffMedia();
+    showJoinScreen();
+    return;
+  } finally {
+    stopLobby();
+  }
 
-  meeting.on("meeting-joined", () => {
-    textDiv.textContent = null;
+  textDiv.textContent = "";
+  roomIdHeading.textContent = `Room Id: ${roomId}`;
+  gridScreen.style.display = "block";
 
-    console.log("meeting-joined");
+  watches = [
+    me.roomLeft.subscribe(closeRoom),
+    // You first, then everyone else
+    room.participants.subscribe(showTiles),
+    // Stays empty unless your token has canModerateLobby
+    room.lobby.subscribe(showRequests),
+  ];
+  showTiles(room.participants.value);
+  showRequests(room.lobby.value);
+}
 
-    document.getElementById("grid-screen").style.display = "block";
-    document.getElementById(
-      "meetingIdHeading"
-    ).textContent = `Meeting Id: ${meetingId}`;
-  });
-
-  meeting.on("meeting-left", () => {
-    console.log("meeting-left");
-    videoContainer.innerHTML = "";
-  });
-
-  //  participant joined
-  meeting.on("participant-joined", (participant) => {
-    console.log("participant-joined");
-    let videoElement = createVideoElement(
-      participant.id,
-      participant.displayName
-    );
-    let audioElement = createAudioElement(participant.id);
-
-    participant.on("stream-enabled", (stream) => {
-      setTrack(stream, audioElement, participant, false);
-    });
-    videoContainer.appendChild(videoElement);
-    videoContainer.appendChild(audioElement);
-  });
-
-  // entry requested
-  meeting.on("entry-requested", (data) => {
-    requestedEntries.push(data);
-
-    const entriesListElement = document.getElementById("requestedEntries");
-
-    requestedEntries.map(({ participantId, name, allow, deny }) => {
-      const entryElement = document.createElement("div");
-      entryElement.setAttribute("id", `entry-${participantId}`);
-
-      entryElement.innerHTML = `
-        <p>${name} wants to join the meeting.</p>
-        <button id="allowButton-${participantId}">Allow</button>
-        <button id="denyButton-${participantId}" style={{ marginLeft: 8 }}>Deny</button>
-      `;
-
-      const allowButton = entryElement.querySelector(
-        "#allowButton-" + participantId
+// an Allow and a Deny button for each person waiting
+function showRequests(waiting) {
+  requestedEntries.replaceChildren(
+    ...waiting.map((participant) => {
+      const entry = document.createElement("div");
+      const text = document.createElement("p");
+      text.textContent = `${participant.name.value} wants to join the room.`;
+      const allow = document.createElement("button");
+      allow.textContent = "Allow";
+      allow.addEventListener("click", () =>
+        room.moderation
+          .admit(participant)
+          .catch((error) => (textDiv.textContent = errorText("Could not allow", error)))
       );
-      allowButton.addEventListener("click", async () => {
-        try {
-          await allow(participantId);
-        } catch (error) {
-          console.error("Failed to allow participant", error);
-        }
-      });
-
-      const denyButton = entryElement.querySelector(
-        "#denyButton-" + participantId
+      const deny = document.createElement("button");
+      deny.textContent = "Deny";
+      deny.addEventListener("click", () =>
+        room.moderation
+          .deny(participant)
+          .catch((error) => (textDiv.textContent = errorText("Could not deny", error)))
       );
-      denyButton.addEventListener("click", async () => {
-        try {
-          await deny(participantId);
-        } catch (error) {
-          console.error("Failed to deny participant", error);
-        }
-      });
-
-      entriesListElement.appendChild(entryElement);
-    });
-  });
-
-  // entry responded
-  meeting.on("entry-responded", (participantId, decision) => {
-    if (requestedEntries.length > 0) {
-      const entryElement = document.getElementById(`entry-${participantId}`);
-
-      // Remove the entry element from its parent element.
-      entryElement.parentNode.removeChild(entryElement);
-    }
-
-    // participantId will be id of participant who requested to join meeting
-    // remove the responded entry from the pending list
-    requestedEntries = requestedEntries.filter(
-      (entry) => entry.participantId !== participantId
-    );
-
-    if (decision === "allowed") {
-      // entry allowed
-    } else {
-      // entry denied
-    }
-  });
-
-  // participants left
-  meeting.on("participant-left", (participant) => {
-    console.log("participant-left");
-    let vElement = document.getElementById(`f-${participant.id}`);
-    vElement.remove(vElement);
-
-    let aElement = document.getElementById(`a-${participant.id}`);
-    aElement.remove(aElement);
-  });
-}
-
-// creating video element
-function createVideoElement(pId, name) {
-  let videoFrame = document.createElement("div");
-  videoFrame.setAttribute("id", `f-${pId}`);
-
-  //create video
-  let videoElement = document.createElement("video");
-  videoElement.classList.add("video-frame");
-  videoElement.setAttribute("id", `v-${pId}`);
-  videoElement.setAttribute("playsinline", true);
-  videoElement.setAttribute("width", "300");
-  videoFrame.appendChild(videoElement);
-
-  let displayName = document.createElement("div");
-  displayName.innerHTML = `Name : ${name}`;
-
-  videoFrame.appendChild(displayName);
-  return videoFrame;
-}
-
-// creating audio element
-function createAudioElement(pId) {
-  let audioElement = document.createElement("audio");
-  audioElement.setAttribute("autoPlay", "false");
-  audioElement.setAttribute("playsInline", "true");
-  audioElement.setAttribute("controls", "false");
-  audioElement.setAttribute("id", `a-${pId}`);
-  audioElement.style.display = "none";
-  return audioElement;
-}
-
-// creating local participant
-function createLocalParticipant() {
-  let localParticipant = createVideoElement(
-    meeting.localParticipant.id,
-    meeting.localParticipant.displayName
+      entry.append(text, allow, deny);
+      return entry;
+    })
   );
-  videoContainer.appendChild(localParticipant);
 }
 
-// setting media track
-function setTrack(stream, audioElement, participant, isLocal) {
-  if (stream.kind == "video") {
-    isWebCamOn = true;
-    const mediaStream = new MediaStream();
-    mediaStream.addTrack(stream.track);
-    let videoElm = document.getElementById(`v-${participant.id}`);
-    videoElm.srcObject = mediaStream;
-    videoElm
-      .play()
-      .catch((error) =>
-        console.error("videoElem.current.play() failed", error)
-      );
+// a tile for each new participant; the tiles of those who left go, with their watch
+function showTiles(others) {
+  const shown = [me, ...others];
+  for (const [id, stop] of tiles) {
+    if (shown.some((participant) => participant.id === id)) continue;
+    stop();
+    tiles.delete(id);
+    document.getElementById(`f-${id}`)?.remove();
   }
-  if (stream.kind == "audio") {
-    if (isLocal) {
-      isMicOn = true;
-    } else {
-      const mediaStream = new MediaStream();
-      mediaStream.addTrack(stream.track);
-      audioElement.srcObject = mediaStream;
-      audioElement
-        .play()
-        .catch((error) => console.error("audioElem.play() failed", error));
-    }
+  for (const participant of shown) {
+    if (!tiles.has(participant.id)) tiles.set(participant.id, addTile(participant));
   }
 }
 
-// leave Meeting Button Event Listener
-leaveButton.addEventListener("click", async () => {
-  try {
-    await meeting?.leave();
-  } catch (error) {
-    console.error("Failed to leave meeting", error);
-  }
-  document.getElementById("grid-screen").style.display = "none";
-  document.getElementById("join-screen").style.display = "block";
-});
+// creating a tile: the participant's camera, with their name below
+function addTile(participant) {
+  const tile = document.createElement("div");
+  tile.id = `f-${participant.id}`;
+  const video = document.createElement("video");
+  video.width = 300;
+  const name = document.createElement("div");
+  name.textContent = `Name : ${participant.name.value}`;
+  tile.append(video, name);
+  videoContainer.append(tile);
 
-// Toggle Mic Button Event Listener
+  // shows their camera; the SDK plays their audio itself
+  participant.attach(video).catch((error) => errorText("Could not show the video", error));
+
+  const updateVideo = () => {
+    video.hidden = !participant.cameras.value.some((camera) => camera.on);
+  };
+  const stop = participant.cameras.subscribe(updateVideo);
+  updateVideo();
+  return stop;
+}
+
 toggleMicButton.addEventListener("click", async () => {
+  const micOn = me.microphones.value.some((microphone) => microphone.on);
   try {
-    if (isMicOn) {
-      // Disable Mic in Meeting
-      await meeting?.muteMic();
-    } else {
-      // Enable Mic in Meeting
-      await meeting?.unmuteMic();
-    }
-    isMicOn = !isMicOn;
+    await me.setMic(!micOn);
   } catch (error) {
-    console.error("Failed to toggle mic", error);
+    textDiv.textContent = errorText("Mic failed", error);
   }
 });
 
-// Toggle Web Cam Button Event Listener
 toggleWebCamButton.addEventListener("click", async () => {
-  // Only the SDK call is wrapped in try/catch. DOM work runs after a successful
-  // toggle so a missing element can't hide the fact that isWebCamOn is stale.
-  // Not using `meeting?.` — if meeting is null we want the SDK call to throw
-  // into the catch, not fall through to the un-guarded DOM access below.
+  const cameraOn = me.cameras.value.some((camera) => camera.on);
   try {
-    if (isWebCamOn) {
-      await meeting.disableWebcam();
-    } else {
-      await meeting.enableWebcam();
-    }
+    await me.setCamera(!cameraOn);
   } catch (error) {
-    console.error("Failed to toggle webcam", error);
-    return;
-  }
-
-  isWebCamOn = !isWebCamOn;
-  const vElement = document.getElementById(`f-${meeting.localParticipant.id}`);
-  if (vElement) {
-    vElement.style.display = isWebCamOn ? "inline" : "none";
+    textDiv.textContent = errorText("Webcam failed", error);
   }
 });
+
+// leave() also turns off the camera and mic; me.roomLeft then closes the room
+leaveButton.addEventListener("click", () => room?.leave());
+
+function closeRoom() {
+  for (const stop of [...watches, ...tiles.values()]) stop();
+  tiles.clear();
+  room = null;
+  textDiv.textContent = "";
+  videoContainer.replaceChildren();
+  requestedEntries.replaceChildren();
+  showJoinScreen();
+}
+
+// A failed join has no room to leave, so turn the camera and mic off here
+async function turnOffMedia() {
+  try {
+    await me.setCamera(false);
+  } catch (error) {
+    console.error("Could not turn off the camera", error);
+  }
+  try {
+    await me.setMic(false);
+  } catch (error) {
+    console.error("Could not turn off the mic", error);
+  }
+}

@@ -1,5 +1,5 @@
-import { VideoSDK } from '@videosdk.live/js-sdk';
-import { Component,Renderer2, ElementRef,ViewChild } from '@angular/core';
+import { VideoSDK, type Participant, type Room } from '@videosdk.live/js-sdk';
+import { ChangeDetectorRef, Component, ElementRef, NgZone, ViewChild } from '@angular/core';
 import { environment } from 'src/environments/environment';
 import { MeetingService } from 'src/meetingservices';
 @Component({
@@ -13,7 +13,10 @@ export class AppComponent {
   @ViewChild('participantGridContainer') participantGridContainer: ElementRef;
 
   title = 'videosdk-Ionic-demo';
-  meeting: any;
+  private me = VideoSDK.me;
+  private room: Room | null = null;
+  private watches: (() => void)[] = [];
+  private tiles = new Map<string, () => void>();
   participantName: string = '';
   meetingId: string = '';
   isCreatedMeetingClicked: boolean = false;
@@ -24,21 +27,17 @@ export class AppComponent {
   showMeetingScreen: boolean = false;
   showTopBar: boolean = false;
 
-  localParticipant: any;
-  participants: any[] = [];
   enableWebcamBtn: boolean = false;
   enableMicBtn: boolean = false;
   disableWebcamBtn: boolean = true;
   disableMicBtn: boolean = true;
 
-  participant: any;
-
   constructor(
-    private renderer: Renderer2,
-    private meetingService: MeetingService
+    private meetingService: MeetingService,
+    private zone: NgZone,
+    private changeDetector: ChangeDetectorRef
   ) {
     this.participantGridContainer = new ElementRef(null);
-    this.participantName = this.participantName;
   }
 
   public handleNameValidation() {
@@ -86,392 +85,188 @@ export class AppComponent {
     this.isJoinedMeetingClicked = true;
   }
 
-  async initMeeting() {
-    const isNameValid = this.handleNameValidation();
-
-    if (isNameValid) {
-      this.showParticipantNameError = false;
-      VideoSDK.config(environment.token);
-
-      this.meeting = VideoSDK.initMeeting({
-        meetingId: this.meetingId, // required
-        name: this.participantName, // required
-        micEnabled: true, // optional, default: true
-        webcamEnabled: true, // optional, default: true
-        maxResolution: 'hd', // optional, default: "hd"
-      });
-    } else {
+  async startMeeting() {
+    if (!this.handleNameValidation()) {
       this.showParticipantNameError = true;
+      return;
     }
-  }
+    this.showParticipantNameError = false;
 
-  startMeeting() {
-    this.initMeeting();
-    this.meeting.join();
-
-    this.handleMeetingEvents(this.meeting);
-    const showJoinScreenMessage = this.renderer.createElement('div');
-
-    this.renderer.setAttribute(
-      showJoinScreenMessage,
-      'id',
-      'show-join-screen-message'
-    );
-    this.renderer.setProperty(
-      showJoinScreenMessage,
-      'innerHTML',
-      'Please wait to join meeting...'
-    );
-    this.renderer.setStyle(showJoinScreenMessage, 'color', 'black');
-    this.renderer.setStyle(showJoinScreenMessage, 'fontSize', '20px');
-    this.renderer.setStyle(showJoinScreenMessage, 'fontWeight', 'bold');
-    this.renderer.setStyle(showJoinScreenMessage, 'marginTop', '20px');
-    this.renderer.setStyle(showJoinScreenMessage, 'marginLeft', '20px');
-    this.renderer.appendChild(document.body, showJoinScreenMessage);
-  }
-
-  createVideoElement(
-    stream: any,
-    participant: any,
-    participantMediaElement: any
-  ) {
-    const video = this.renderer.createElement('video');
-    const mediaStream = new MediaStream();
-    mediaStream.addTrack(stream.track);
-    this.renderer.setAttribute(video, 'id', `v-${participant.id}`);
-    this.renderer.setAttribute(video, 'autoplay', 'true');
-    this.renderer.setAttribute(video, 'playsinline', 'true');
-    this.renderer.setAttribute(video, 'muted', 'true');
-    this.renderer.setAttribute(
-      video,
-      'style',
-      'width: 100%; height: 100%;position: absolute;object-fit: cover;'
-    );
-    this.renderer.setProperty(video, 'srcObject', mediaStream);
-    const videoElement = this.renderer.createElement('div');
-    this.renderer.setAttribute(
-      videoElement,
-      'id',
-      `video-container-${participant.id}`
-    );
-    this.renderer.setAttribute(
-      videoElement,
-      'style',
-      'width: 100%; height: 100%;'
-    );
-    this.renderer.setStyle(videoElement, 'position', 'relative');
-
-    this.renderer.appendChild(participantMediaElement, videoElement);
-    this.renderer.appendChild(videoElement, video);
-
-    const cornerDisplayName = this.renderer.createElement('div');
-    this.renderer.setAttribute(
-      cornerDisplayName,
-      'id',
-      `name-container-${participant.id}`
-    );
-    this.renderer.setStyle(cornerDisplayName, 'position', 'absolute');
-    this.renderer.setStyle(cornerDisplayName, 'bottom', '16px');
-    this.renderer.setStyle(cornerDisplayName, 'left', '16px');
-    this.renderer.setStyle(cornerDisplayName, 'color', 'white');
-    this.renderer.setStyle(
-      cornerDisplayName,
-      'backgroundColor',
-      'rgba(0, 0, 0, 0.5)'
-    );
-    this.renderer.setStyle(cornerDisplayName, 'padding', '2px');
-    this.renderer.setStyle(cornerDisplayName, 'borderRadius', '2px');
-    this.renderer.setStyle(cornerDisplayName, 'fontSize', '12px');
-    this.renderer.setStyle(cornerDisplayName, 'fontWeight', 'bold');
-    this.renderer.setStyle(cornerDisplayName, 'zIndex', '1');
-    this.renderer.setStyle(cornerDisplayName, 'padding', '4px');
-    cornerDisplayName.innerHTML =
-      participant.displayName.length > 15
-        ? participant.displayName.substring(0, 15) + '...'
-        : participant.displayName;
-    this.renderer.appendChild(videoElement, cornerDisplayName);
-  }
-
-  createAudioElement(
-    stream: any,
-    participant: any,
-    participantMediaElement: any
-  ) {
-    const audio = this.renderer.createElement('audio');
-    const mediaStream = new MediaStream();
-    mediaStream.addTrack(stream.track);
-    this.renderer.setAttribute(audio, 'id', `audio-${participant.id}`);
-    this.renderer.setAttribute(audio, 'autoplay', 'true');
-    this.renderer.setAttribute(audio, 'playsinline', 'true');
-    this.renderer.setAttribute(audio, 'muted', 'true');
-    this.renderer.setProperty(audio, 'srcObject', mediaStream);
-
-    const audioElement = this.renderer.createElement('div');
-    this.renderer.setAttribute(
-      audioElement,
-      'id',
-      `audio-container-${participant.id}`
-    );
-    this.renderer.appendChild(participantMediaElement, audioElement);
-    this.renderer.appendChild(audioElement, audio);
-  }
-
-  handleStreamEnabled(
-    stream: any,
-    participant: any,
-    isLocal: any,
-    participantMediaElement: any
-  ) {
-    if (stream.kind == 'video') {
-      var nameElement = document.getElementById(
-        `name-container-${participant.id}`
-      );
-      participantMediaElement.removeChild(nameElement);
-      this.createVideoElement(stream, participant, participantMediaElement);
+    // Each has its own try: if one fails, such as access refused, you still join.
+    try {
+      await this.me.setCamera(true);
+    } catch (error) {
+      console.error('Could not turn on the camera:', error);
     }
-    if (!isLocal) {
-      if (stream.kind == 'audio') {
-        console.log('audio stream enabled');
-        this.createAudioElement(stream, participant, participantMediaElement);
+    try {
+      await this.me.setMic(true);
+    } catch (error) {
+      console.error('Could not turn on the mic:', error);
+    }
+
+    try {
+      await this.me.setName(this.participantName);
+      this.room = await this.me.join(this.meetingId, environment.token, { autoSubscribe: true });
+    } catch (error) {
+      console.error('Failed to join:', error);
+      await this.me.setCamera(false).catch(() => {});
+      await this.me.setMic(false).catch(() => {});
+      return;
+    }
+
+    this.zone.run(() => this.watchRoom(this.room!));
+  }
+
+  private watchRoom(room: Room) {
+    this.showJoinScreen = false;
+    this.showMeetingScreen = true;
+    this.showTopBar = true;
+    this.enableWebcamBtn = false;
+    this.disableWebcamBtn = true;
+    this.enableMicBtn = false;
+    this.disableMicBtn = true;
+    // renders the grid container before the tiles go into it
+    this.changeDetector.detectChanges();
+
+    this.watches = [
+      this.me.roomLeft.subscribe(() => this.zone.run(() => this.closeRoom())),
+      room.participants.subscribe((others) => this.showTiles(others)),
+    ];
+    this.showTiles(room.participants.value);
+  }
+
+  // A tile for each new participant; the tiles of those who left go
+  private showTiles(others: readonly Participant[]) {
+    const shown = [this.me, ...others];
+    for (const [id, stop] of this.tiles) {
+      if (shown.some((participant) => participant.id === id)) continue;
+      stop();
+      this.tiles.delete(id);
+    }
+    for (const participant of shown) {
+      if (!this.tiles.has(participant.id)) {
+        this.tiles.set(participant.id, this.addTile(participant));
       }
     }
   }
 
-  handleStreamDisabled(
-    stream: any,
-    participant: any,
-    isLocal: any,
-    participantMediaElement: any
-  ) {
-    if (stream.kind == 'video') {
-      console.log('video stream disabled');
+  // Adds a participant's tile and returns what removes it
+  private addTile(participant: Participant): () => void {
+    const tile = document.createElement('div');
+    tile.id = `participant-grid-item-${participant.id}`;
+    tile.className = 'col-4';
+    Object.assign(tile.style, {
+      backgroundColor: 'lightgrey',
+      borderRadius: '10px',
+      aspectRatio: '1.23',
+      width: '250px',
+      marginTop: '8px',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+      overflow: 'hidden',
+    });
 
-      var videoElement = document.getElementById(
-        `video-container-${participant.id}`
-      );
+    const video = document.createElement('video');
+    video.style.cssText = 'width: 100%; height: 100%; position: absolute; object-fit: cover;';
 
-      var nameElement = this.renderer.createElement('div');
-      this.renderer.setAttribute(
-        nameElement,
-        'id',
-        `name-container-${participant.id}`
-      );
-      nameElement.innerHTML = participant.displayName.charAt(0).toUpperCase();
-      this.renderer.setStyle(nameElement, 'backgroundColor', 'black');
-      this.renderer.setStyle(nameElement, 'color', 'white');
-      this.renderer.setStyle(nameElement, 'textAlign', 'center');
-      this.renderer.setStyle(nameElement, 'padding', '32px');
-      this.renderer.setStyle(nameElement, 'borderRadius', '100%');
-      this.renderer.setStyle(nameElement, 'fontSize', '20px');
-      this.renderer.removeChild(participantMediaElement, videoElement);
-      this.renderer.appendChild(participantMediaElement, nameElement);
-    }
-    if (!isLocal) {
-      if (stream.kind == 'audio') {
-        console.log('audio stream disabled');
-        var audioElement = document.getElementById(
-          `audio-container-${participant.id}`
-        );
-        this.renderer.removeChild(participantMediaElement, audioElement);
-      }
-    }
-  }
+    // the first letter of the name, shown while the camera is off
+    const initial = document.createElement('div');
+    initial.textContent = participant.name.value.charAt(0).toUpperCase();
+    Object.assign(initial.style, {
+      backgroundColor: 'black',
+      color: 'white',
+      padding: '32px',
+      borderRadius: '100%',
+      fontSize: '20px',
+    });
 
-  participantGridGenerator(participant: any) {
-    var participantGridItem1 = this.renderer.createElement('div');
-    this.renderer.setStyle(
-      participantGridItem1,
-      'backgroundColor',
-      'lightgrey'
-    );
-    this.renderer.setStyle(participantGridItem1, 'borderRadius', '10px');
-    // this.renderer.setStyle(participantGridItem1, 'height', '0');
-    this.renderer.setStyle(participantGridItem1, 'aspectRatio', 1.23 / 1);
-    this.renderer.setStyle(participantGridItem1, 'width', '250px');
-    this.renderer.setStyle(participantGridItem1, 'marginTop', '8px');
-    this.renderer.setStyle(participantGridItem1, 'display', 'flex');
-    this.renderer.setStyle(participantGridItem1, 'alignItems', 'center');
-    this.renderer.setStyle(participantGridItem1, 'justifyContent', 'center');
-    // this.renderer.setStyle(participantGridItem1, 'position', 'relative');
-    // this.renderer.setStyle(participantGridItem1, 'paddingTop', '56.25%');
-    this.renderer.setStyle(participantGridItem1, 'overflow', 'hidden');
+    const displayName = document.createElement('div');
+    const name = participant.name.value;
+    displayName.textContent = name.length > 15 ? name.substring(0, 15) + '...' : name;
+    Object.assign(displayName.style, {
+      position: 'absolute',
+      bottom: '16px',
+      left: '16px',
+      color: 'white',
+      backgroundColor: 'rgba(0, 0, 0, 0.5)',
+      borderRadius: '2px',
+      fontSize: '12px',
+      fontWeight: 'bold',
+      padding: '4px',
+      zIndex: '1',
+    });
 
-    this.renderer.setAttribute(
-      participantGridItem1,
-      'id',
-      `participant-grid-item-${participant.id}`
-    );
+    tile.append(video, initial, displayName);
+    this.participantGridContainer.nativeElement.appendChild(tile);
 
-    this.renderer.setAttribute(participantGridItem1, 'class', 'col-4');
+    // shows their camera; the SDK plays their audio itself
+    participant.attach(video).catch((error) => console.error('Could not show the video:', error));
 
-    var participantMediaElement1 = this.renderer.createElement('div');
-    this.renderer.setAttribute(
-      participantMediaElement1,
-      'id',
-      `participant-media-container-${participant.id}`
-    );
-    this.renderer.setStyle(participantMediaElement1, 'position', 'relative');
-    this.renderer.setStyle(participantMediaElement1, 'width', '100%');
-    this.renderer.setStyle(participantMediaElement1, 'height', '100%');
-    this.renderer.setStyle(participantMediaElement1, 'display', 'flex');
-    this.renderer.setStyle(participantMediaElement1, 'alignItems', 'center');
-    this.renderer.setStyle(
-      participantMediaElement1,
-      'justifyContent',
-      'center'
-    );
-
-    var nameElement = this.renderer.createElement('div');
-    this.renderer.setAttribute(
-      nameElement,
-      'id',
-      `name-container-${participant.id}`
-    );
-    nameElement.innerHTML = participant.displayName.charAt(0).toUpperCase();
-    this.renderer.setStyle(nameElement, 'backgroundColor', 'black');
-    this.renderer.setStyle(nameElement, 'color', 'white');
-    this.renderer.setStyle(nameElement, 'textAlign', 'center');
-    this.renderer.setStyle(nameElement, 'padding', '32px');
-    this.renderer.setStyle(nameElement, 'borderRadius', '100%');
-    this.renderer.setStyle(nameElement, 'fontSize', '20px');
-
-    this.renderer.appendChild(
-      this.participantGridContainer.nativeElement,
-      participantGridItem1
-    );
-
-    this.renderer.appendChild(participantGridItem1, participantMediaElement1);
-    this.renderer.appendChild(participantMediaElement1, nameElement);
-
-    var participantGridItem = document.getElementById(
-      `participant-grid-item-${participant.id}`
-    );
-    var participantMediaElement = document.getElementById(
-      `participant-media-container-${participant.id}`
-    );
-
-    return {
-      participantGridItem,
-      participantMediaElement,
+    const updateVideo = () => {
+      const cameraOn = participant.cameras.value.some((camera) => camera.on);
+      video.hidden = !cameraOn;
+      initial.hidden = cameraOn;
+    };
+    const stop = participant.cameras.subscribe(updateVideo);
+    updateVideo();
+    return () => {
+      stop();
+      tile.remove();
     };
   }
 
-  handleMeetingEvents(meeting: any) {
-    this.localParticipant = meeting.localParticipant;
-    this.participants = meeting.participants;
-
-    meeting.on('meeting-joined', () => {
-      var showJoinScreenMessage = document.getElementById(
-        'show-join-screen-message'
-      );
-      this.renderer.removeChild(document.body, showJoinScreenMessage);
-      const { participantMediaElement } = this.participantGridGenerator(
-        this.meeting.localParticipant
-      );
-      this.showTopBar = true;
-
-      meeting.localParticipant.on('stream-enabled', (stream: any) => {
-        console.log('Stream Enabled: ');
-        this.handleStreamEnabled(
-          stream,
-          meeting.localParticipant,
-          true,
-          participantMediaElement
-        );
-      });
-      meeting.localParticipant.on('stream-disabled', (stream: any) => {
-        console.log('Stream Disabled: ');
-        this.handleStreamDisabled(
-          stream,
-          meeting.localParticipant,
-          true,
-          participantMediaElement
-        );
-      });
-    });
-
-    meeting.on('participant-left', (participant: any) => {
-      console.log('Participant Left: ', participant.id);
-
-      var participantGridItem = document.getElementById(
-        `participant-grid-item-${participant.id}`
-      );
-
-      this.participantGridContainer.nativeElement.removeChild(
-        participantGridItem
-      );
-    });
-
-    meeting.on('meeting-left', () => {
-      console.log('Meeting Left');
-      // remove all children nodes from participant grid container
-      while (this.participantGridContainer.nativeElement.firstChild) {
-        this.participantGridContainer.nativeElement.removeChild(
-          this.participantGridContainer.nativeElement.firstChild
-        );
-      }
-      this.showMeetingScreen = false;
-      this.showJoinScreen = true;
-    });
-
-    //remote participant
-    meeting.on('participant-joined', (participant: any) => {
-      console.log('New Participant Joined: ', participant.id);
-
-      var { participantMediaElement } =
-        this.participantGridGenerator(participant);
-      participant.setQuality('high');
-      participant.on('stream-enabled', (stream: any) => {
-        this.handleStreamEnabled(
-          stream,
-          participant,
-          false,
-          participantMediaElement
-        );
-      });
-      participant.on('stream-disabled', (stream: any) => {
-        this.handleStreamDisabled(
-          stream,
-          participant,
-          false,
-          participantMediaElement
-        );
-      });
-    });
-
-    if (meeting) {
-      this.showJoinScreen = false;
-      this.showMeetingScreen = true;
+  async enableWebcam() {
+    try {
+      await this.me.setCamera(true);
+      this.enableWebcamBtn = false;
+      this.disableWebcamBtn = true;
+    } catch (error) {
+      console.error('Failed to turn on the camera:', error);
     }
   }
 
-  enableWebcam() {
-    this.meeting.enableWebcam();
-    this.enableWebcamBtn = false;
-    this.disableWebcamBtn = true;
+  async muteMic() {
+    try {
+      await this.me.setMic(false);
+      this.enableMicBtn = true;
+      this.disableMicBtn = false;
+    } catch (error) {
+      console.error('Failed to mute the mic:', error);
+    }
   }
 
-  muteMic() {
-    this.meeting.muteMic();
-    this.enableMicBtn = true;
-    this.disableMicBtn = false;
+  async unmuteMic() {
+    try {
+      await this.me.setMic(true);
+      this.enableMicBtn = false;
+      this.disableMicBtn = true;
+    } catch (error) {
+      console.error('Failed to unmute the mic:', error);
+    }
   }
 
-  unmuteMic() {
-    this.meeting.unmuteMic();
-    this.enableMicBtn = false;
-    this.disableMicBtn = true;
+  async leaveMeeting() {
+    await this.room?.leave();
   }
 
-  leaveMeeting() {
-    this.meeting.leave();
+  async disableWebcam() {
+    try {
+      await this.me.setCamera(false);
+      this.enableWebcamBtn = true;
+      this.disableWebcamBtn = false;
+    } catch (error) {
+      console.error('Failed to turn off the camera:', error);
+    }
+  }
+
+  private closeRoom() {
+    for (const stop of [...this.watches, ...this.tiles.values()]) stop();
+    this.tiles.clear();
+    this.room = null;
+    this.showTopBar = false;
     this.showMeetingScreen = false;
     this.showJoinScreen = true;
-  }
-
-  disableWebcam() {
-    this.meeting.disableWebcam();
-    this.enableWebcamBtn = true;
-    this.disableWebcamBtn = false;
   }
 }

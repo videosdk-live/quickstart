@@ -28,7 +28,7 @@
     "@capacitor/keyboard": "6.0.0",
     "@capacitor/status-bar": "6.0.0",
     "@ionic/angular": "^8.0.0",
-    "@videosdk.live/js-sdk": "^0.0.85",
+    "@videosdk.live/js-sdk": "2.0.0-beta.3",
     "ionicons": "^7.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",

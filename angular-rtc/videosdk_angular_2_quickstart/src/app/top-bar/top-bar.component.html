@@ -1,4 +1,4 @@
-<div *ngIf="showTopBar" style="height: 65px; background-color: lightgray">
+<div style="height: 65px; background-color: lightgray">
   <div
     style="
       display: flex;
@@ -12,22 +12,22 @@
   >
     <div>
       <p style="margin-top: 0px; margin-bottom: 0px; font-weight: 700">
-        MeetingId: {{ meetingId }}
+        Room Id: {{ roomId }}
       </p>
     </div>
     <div style="display: flex; margin-top: 8px">
-      <button style="cursor: pointer" (click)="fireToggleWebcam()">
+      <button style="cursor: pointer" (click)="toggleWebcam.emit()">
         Toggle Webcam
       </button>
       <button
         style="margin-left: 4px; cursor: pointer"
-        (click)="fireToggleMic()"
+        (click)="toggleMic.emit()"
       >
         Toggle Mic
       </button>
       <button
       style="margin-left: 4px; cursor: pointer"
-      (click)="fireToggleScreenShare()"
+      (click)="toggleScreenShare.emit()"
     >
       Toggle Screen Share
     </button>
@@ -40,9 +40,9 @@
           color: white;
           border: 2px solid red;
         "
-        (click)="fireLeaveMeeting()"
+        (click)="leaveRoom.emit()"
       >
-        Leave Meeting
+        Leave Room
       </button>
     </div>
   </div>

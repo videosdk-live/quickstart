@@ -2,7 +2,7 @@
   <div style="display: flex; flex-direction: column">
     <h3>Angular 2 quickstart with Videosdk</h3>
     <form name="myForm" style="display: flex">
-      <button (click)="fireCreateMeeting()">Create a meeting</button>
+      <button (click)="createRoom.emit()">Create a room</button>
       <p
         style="
           margin-left: 8px;
@@ -15,14 +15,14 @@
         OR
       </p>
       <input
-        name="meetingId"
+        name="roomId"
         type="text"
-        placeholder="Enter meeting id"
-        [(ngModel)]="meetingId"
+        placeholder="Enter room id"
+        [(ngModel)]="roomId"
       />
 
-      <button (click)="fireValidateMeeting()" style="margin-left: 8px">
-        Join a meeting
+      <button (click)="validateRoom.emit(roomId)" style="margin-left: 8px">
+        Join a room
       </button>
     </form>
   </div>

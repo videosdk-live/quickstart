@@ -1,10 +1,12 @@
 // Generate two tokens at https://app.videosdk.live/api-keys and paste them below.
-// hostToken → permission: allow_join. guestToken → permission: ask_join.
+// hostToken joins at once and lets guests in: it needs canJoinDirectly, canModerateLobby,
+// canPublish and canSubscribe.
 export const hostToken = "";
+// guestToken waits in the lobby: it needs canPublish and canSubscribe, without canJoinDirectly.
 export const guestToken = "";
 
-// API call to create meeting
-export const createMeeting = async ({ token }) => {
+// API call to create room
+export const createRoom = async ({ token }) => {
   try {
     const res = await fetch(`https://api.videosdk.live/v2/rooms`, {
       method: "POST",
@@ -16,13 +18,13 @@ export const createMeeting = async ({ token }) => {
     });
 
     if (!res.ok) {
-      throw new Error(`Failed to create meeting: ${res.status}`);
+      throw new Error(`Failed to create room: ${res.status}`);
     }
 
     const { roomId } = await res.json();
     return roomId;
   } catch (error) {
-    console.error("createMeeting failed", error);
+    console.error("createRoom failed", error);
     throw error;
   }
 };

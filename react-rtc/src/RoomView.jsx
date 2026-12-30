@@ -2,41 +2,6 @@ import { useRef, useState } from "react";
 import { useMe, useRoom } from "@videosdk.live/react-sdk";
 import { ParticipantView } from "./ParticipantView";
 
-function Controls({ onLeave }) {
-  const { cameras, microphones, setCamera, setMic } = useMe();
-  // The token's grant decides which controls you get
-  const { grant } = useRoom();
-
-  // Step 5: Toggle the mic and camera
-  const handleToggleMic = async () => {
-    try {
-      await setMic(!microphones.some((microphone) => microphone.on));
-    } catch (error) {
-      console.error("Failed to toggle mic", error.code);
-    }
-  };
-
-  const handleToggleWebcam = async () => {
-    try {
-      await setCamera(!cameras.some((camera) => camera.on));
-    } catch (error) {
-      console.error("Failed to toggle webcam", error.code);
-    }
-  };
-
-  return (
-    <div>
-      <button onClick={onLeave}>Leave</button>
-      {grant?.canPublish && (
-        <>
-          <button onClick={handleToggleMic}>toggleMic</button>
-          <button onClick={handleToggleWebcam}>toggleWebcam</button>
-        </>
-      )}
-    </div>
-  );
-}
-
 export function RoomView(props) {
   const [joining, setJoining] = useState(false);
   const leaving = useRef(false);
@@ -104,6 +69,41 @@ export function RoomView(props) {
         <p>Joining the room...</p>
       ) : (
         <button onClick={joinRoom}>Join</button>
+      )}
+    </div>
+  );
+}
+
+function Controls({ onLeave }) {
+  const { cameras, microphones, setCamera, setMic } = useMe();
+  // The token's grant decides which controls you get
+  const { grant } = useRoom();
+
+  // Step 5: Toggle the mic and camera
+  const handleToggleMic = async () => {
+    try {
+      await setMic(!microphones.some((microphone) => microphone.on));
+    } catch (error) {
+      console.error("Failed to toggle mic", error.code);
+    }
+  };
+
+  const handleToggleWebcam = async () => {
+    try {
+      await setCamera(!cameras.some((camera) => camera.on));
+    } catch (error) {
+      console.error("Failed to toggle webcam", error.code);
+    }
+  };
+
+  return (
+    <div>
+      <button onClick={onLeave}>Leave</button>
+      {grant?.canPublish && (
+        <>
+          <button onClick={handleToggleMic}>toggleMic</button>
+          <button onClick={handleToggleWebcam}>toggleWebcam</button>
+        </>
       )}
     </div>
   );

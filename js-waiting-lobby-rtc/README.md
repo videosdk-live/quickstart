@@ -27,18 +27,18 @@ cd quickstart/js-waiting-lobby-rtc/
 
 ### Step 2: Create a new file config.js and Copy the config.example.js file's data to config.js file
 
-### Step 3: Update the `config.js` file with your Authentication Token generated from your backend.
+### Step 3: Put your tokens in `config.js`
 
-Generate token with `crawler` roles and paste that token in `TOKEN`
-Generate one token with `allow_join` permission and paste that token in `HOST_TOKEN`.
-Generate another token with `ask_join` permission and paste that token in `GUEST_TOKEN`.
+Create two tokens on your backend. A room is created with the host token.
 
-- To learn more about Authentication and token in detail you can follow this [guide](https://docs.videosdk.live/javascript/guide/video-and-audio-calling-api-sdk/authentication-and-token).
+- `HOST_TOKEN` joins at once and lets guests in: it needs `canJoinDirectly`, `canModerateLobby`, `canPublish` and `canSubscribe`.
+- `GUEST_TOKEN` waits in the lobby: it needs `canPublish` and `canSubscribe`, without `canJoinDirectly`.
 
-```
-TOKEN = "CRAWLER_ROLE_TOKEN";
-HOST_TOKEN = "ALLOW_JOIN_PERMISSION_TOKEN";
-GUEST_TOKEN = "ASK_JOIN_PERMISSION_TOKEN";
+To learn more about tokens, follow this [guide](https://docs.videosdk.live/javascript/guide/video-and-audio-calling-api-sdk/authentication-and-token).
+
+```js
+const HOST_TOKEN = "HOST_TOKEN";
+const GUEST_TOKEN = "GUEST_TOKEN";
 ```
 
 ### Step 4: Run the app

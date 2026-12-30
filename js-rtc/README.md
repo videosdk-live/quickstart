@@ -45,7 +45,7 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 ## How it works
 
-This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.1.
+This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.3.
 
 - `VideoSDK.me` is you. `me.join(roomId, token)` resolves with the `Room`.
 - `setCamera` and `setMic` turn your camera and mic on or off; `cameras` and `microphones` say what is on.

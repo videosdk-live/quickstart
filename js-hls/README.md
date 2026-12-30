@@ -46,7 +46,7 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 ## Host and Audience
 
-This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.1. The token's grant decides what you may do:
+This sample uses `@videosdk.live/js-sdk` 2.0.0-beta.3. The token's grant decides what you may do:
 
 - Host token: `canPublish`, `canSubscribe` and `canToggleHls`. Add `canModerateMedia` to pin the host in the live stream's layout; without it the app does not pin.
 - Audience token: `canSubscribe` only. The audience watches the HLS stream.
