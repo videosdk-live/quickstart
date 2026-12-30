@@ -15,8 +15,8 @@
 
 | Sample Code                                                                        | Guide                                                                                                          |
 | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [Javascript](https://github.com/videosdk-live/quickstart/tree/main/interactive-live-streaming/js-ils)               | [Quick Start Guide](https://docs.videosdk.live/javascript/guide/video-and-audio-calling-api-sdk/quick-start-js-ils)    |
-| [React](https://github.com/videosdk-live/quickstart/tree/main/interactive-live-streaming/react-ils)               | [Quick Start Guide](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/quick-start-react-ils)    |
+| [Javascript](https://github.com/videosdk-live/quickstart/tree/main/interactive-live-streaming/js-ils)               | [Quick Start Guide](https://docs.videosdk.live/javascript/guide/interactive-live-streaming/quick-start-js-ils)    |
+| [React](https://github.com/videosdk-live/quickstart/tree/main/interactive-live-streaming/react-ils)               | [Quick Start Guide](https://docs.videosdk.live/react/guide/interactive-live-streaming/quick-start-react-ils)    |
 | [React Native](https://github.com/videosdk-live/quickstart/tree/main/interactive-live-streaming/react-native-ils) | [Quick Start Guide](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/quick-start-react-native-ils) |
 | [iOS](https://github.com/videosdk-live/quickstart/tree/main/interactive-live-streaming/ios-ils) | [Quick Start Guide](https://docs.videosdk.live/ios/guide/video-and-audio-calling-api-sdk/quick-start-ios-ils) |
 
@@ -25,8 +25,8 @@
 
 | Sample Code                                                                        | Guide                                                                                                          |
 | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [Javascript](https://github.com/videosdk-live/quickstart/tree/main/js-hls)               | [Quick Start Guide](https://docs.videosdk.live/javascript/guide/video-and-audio-calling-api-sdk/quick-start-ILS)    |
-| [React](https://github.com/videosdk-live/quickstart/tree/main/react-hls)               | [Quick Start Guide](https://docs.videosdk.live/react/guide/video-and-audio-calling-api-sdk/quick-start-ILS)    |
+| [Javascript](https://github.com/videosdk-live/quickstart/tree/main/js-hls)               | [Quick Start Guide](https://docs.videosdk.live/javascript/guide/http-live-streaming/quick-start-js-hls)    |
+| [React](https://github.com/videosdk-live/quickstart/tree/main/react-hls)               | [Quick Start Guide](https://docs.videosdk.live/react/guide/http-live-streaming/quick-start-react-hls)    |
 | [Flutter](https://github.com/videosdk-live/quickstart/tree/main/flutter-hls)           | [Quick Start Guide](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-ILS)  |
 | [React Native](https://github.com/videosdk-live/quickstart/tree/main/react-native-hls) | [Quick Start Guide](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/quick-start-ILS) |
 | [Android](https://github.com/videosdk-live/quickstart/tree/main/android-hls) | [Quick Start Guide](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start-ILS) |
@@ -36,7 +36,7 @@
 
 | Sample Code                                                                        | Guide                                                                                                          |
 | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [React Template Manager](https://github.com/videosdk-live/quickstart/tree/main/react-custom-template-manager)               | [Guide](https://docs.videosdk.live/react/guide/interactive-live-streaming/custom-template)  |
+| [React Template Manager](https://github.com/videosdk-live/quickstart/tree/main/react-custom-template-manager)               | [Guide](https://docs.videosdk.live/react/guide/http-live-streaming/custom-template)  |
 | [Flutter Template Manager](https://github.com/videosdk-live/quickstart/tree/main/flutter-custom-template-manager)         | [Guide](https://docs.videosdk.live/flutter/guide/interactive-live-streaming/custom-template)  |
 | [Android Template Manager](https://github.com/videosdk-live/quickstart/tree/main/android-custom-template-manager) | [Guide](https://docs.videosdk.live/android/guide/interactive-live-streaming/custom-template) |
 
