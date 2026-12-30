@@ -1,12 +1,12 @@
 # Video SDK Interactive Live Streaming for Flutter (Android and iOS)
 
-[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-ils)
+[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/flutter/guide/interactive-live-streaming/quick-start-flutter-ils)
 [![Discord](https://img.shields.io/discord/876774498798551130?label=Join%20on%20Discord)](https://discord.com/invite/Gpmj6eCq5u)
 [![Register](https://img.shields.io/badge/Contact-Know%20More-blue)](https://app.videosdk.live/signup)
 
 This sample shows interactive live streaming with the VideoSDK Flutter SDK 6.0.0-beta.3. The token's grant decides your role: a host sends audio and video, the audience only watches. Either side can switch role during the livestream.
 
-It follows the [Interactive Live Streaming quick start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-ils) step by step.
+It follows the [Interactive Live Streaming quick start](https://docs.videosdk.live/flutter/guide/interactive-live-streaming/quick-start-flutter-ils) step by step.
 
 ## Prerequisites
 

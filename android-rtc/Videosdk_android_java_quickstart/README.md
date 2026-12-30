@@ -154,7 +154,7 @@ meeting.changeWebcam();
 
 <br/>
 
-## [Leave or End Meeting](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/leave-end-meeting)
+## [Leave or End Meeting](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/leave-end-room)
 ```js
 // Only one participant will leave/exit the meeting; the rest of the participants will remain.
 meeting.leave();

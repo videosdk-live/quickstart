@@ -1,12 +1,12 @@
 # VideoSDK for Android (Jetpack Compose)
 
-[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start)
+[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start-compose-ui)
 [![Discord](https://img.shields.io/discord/876774498798551130?label=Join%20on%20Discord)](https://discord.com/invite/f2WsNDN9S5)
 [![Register](https://img.shields.io/badge/Contact-Know%20More-blue)](https://app.videosdk.live/signup)
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This sample follows the [Android Quick Start](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start).
+This sample follows the [Android Quick Start](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start-compose-ui).
 
 ## Setup Guide
 
@@ -101,7 +101,7 @@ Token is used to create and validate a room using API and also initialise a room
 
 <br/>
 
-## [Join a Room](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/start-join-meeting)
+## [Join a Room](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/start-join-room)
 
 - You are `VideoSDK.me`. Turn on your camera and mic, set your name, then `join()` returns the `Room`. `autoSubscribe` receives everyone's audio and video.
 - `join()` and the other actions are `suspend` functions that throw a `VideoSDKException` if they fail.
@@ -147,7 +147,7 @@ VideoSDK.me.setCamera(on = false)
 
 <br/>
 
-## [Leave or End Room](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/leave-end-room)
 
 ```kotlin
 // Only one participant will leave/exit the room; the rest of the participants will remain.

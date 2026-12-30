@@ -250,7 +250,7 @@ These actions return a `Future` that throws a `VideoSDKException` when the actio
 
 <br/>
 
-## [Listen for Room Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/get-notified/room-state)
+## [Listen for Room Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/state/room-state)
 
 The room's state keeps itself current: read a field's `.value`, or rebuild on each change with a `ValueListenableBuilder`. Events that mark a moment are streams.
 
@@ -285,7 +285,7 @@ Streams on `VideoSDK.me` and `VideoSDK.errors` outlive the room, so cancel the `
 
 <br/>
 
-## [Listen for Media Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/get-notified/participant-state)
+## [Listen for Media Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/state/participant-state)
 
 Each participant, you included, has `cameras` and `microphones` lists, one entry per device, and `screen` for a screen share. Each camera and mic has `on` (is it on?) and `state`, such as `live` or `muted`.
 

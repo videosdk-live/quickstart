@@ -2,12 +2,21 @@
   "originHash" : "3bcce08c5dc6773fa23cbda274afbb9a7a53a250e8efbeb017aeed9ef36f18c9",
   "pins" : [
     {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-syntax.git",
+      "state" : {
+        "revision" : "79e4b74a295b6eb74a8b585e3a39d29e70c1dbd1",
+        "version" : "603.0.2"
+      }
+    },
+    {
       "identity" : "videosdk-rtc-ios-spm",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/videosdk-live/videosdk-rtc-ios-spm",
       "state" : {
-        "revision" : "9bc4bc30e6b326e95998ca88eb7e5aa4d227d415",
-        "version" : "5.0.0-beta.2"
+        "revision" : "fbffc934b21fa926cadf663f517c93d924966182",
+        "version" : "5.0.0-beta.3"
       }
     }
   ],

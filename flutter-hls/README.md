@@ -1,12 +1,12 @@
 # Video SDK for Flutter (Android and iOS)
 
-[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-hls)
+[![Documentation](https://img.shields.io/badge/Read-Documentation-blue)](https://docs.videosdk.live/flutter/guide/http-live-streaming/quick-start-flutter-hls)
 [![Discord](https://img.shields.io/discord/876774498798551130?label=Join%20on%20Discord)](https://discord.gg/bGZtAbwvab)
 [![Register](https://img.shields.io/badge/Contact-Know%20More-blue)](https://app.videosdk.live/signup)
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This sample uses Flutter SDK 6.0.0-beta.3 and follows the [HLS Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-hls).
+This sample uses Flutter SDK 6.0.0-beta.3 and follows the [HLS Quick Start](https://docs.videosdk.live/flutter/guide/http-live-streaming/quick-start-flutter-hls).
 
 ## Setup Guide
 
@@ -253,7 +253,7 @@ await room.end();
 
 <br/>
 
-## [Start HLS](https://docs.videosdk.live/flutter/guide/interactive-live-streaming/integrate-hls/start-hls)
+## [Start HLS](https://docs.videosdk.live/flutter/guide/http-live-streaming/integrate-hls/start-hls)
 
 ```dart
 // start hls
@@ -273,7 +273,7 @@ await room.startHls(
 
 <br/>
 
-## [Stop HLS](https://docs.videosdk.live/flutter/guide/interactive-live-streaming/integrate-hls/stop-hls)
+## [Stop HLS](https://docs.videosdk.live/flutter/guide/http-live-streaming/integrate-hls/stop-hls)
 
 ```dart
 // stop hls

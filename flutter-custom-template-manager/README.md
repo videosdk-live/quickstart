@@ -6,13 +6,13 @@
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This example livestreams a room over HLS with a [custom template](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/hls/custom-template). The host can change the livestream background and send messages to the viewers. It uses Flutter SDK 6.0.0-beta.3.
+This example livestreams a room over HLS with a [custom template](https://docs.videosdk.live/flutter/guide/http-live-streaming/custom-template). The host can change the livestream background and send messages to the viewers. It uses Flutter SDK 6.0.0-beta.3.
 
 ## Setup Guide
 
 - Sign up on [VideoSDK](https://app.videosdk.live/) and visit [API Keys](https://app.videosdk.live/api-keys) section to get your API key and Secret key.
 
-- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-tokens)
+- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-token)
 
 <br/>
 
@@ -30,7 +30,7 @@ This example livestreams a room over HLS with a [custom template](https://docs.v
 - Web, macOS and Windows are not supported.
 - Valid Video SDK [Account](https://app.videosdk.live/)
 
-See [Supported Device OS](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/supported-browser-and-device-os) and [Known Issues](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/known-issues) for details.
+See [Supported Device OS](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/supported-device-os) and [Known Issues](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/known-issues) for details.
 
 <br/>
 
