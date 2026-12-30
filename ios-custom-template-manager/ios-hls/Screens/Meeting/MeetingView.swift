@@ -38,7 +38,7 @@ struct MeetingView: View {
                 
                 if controller.role == .host {
                     // HLS State
-                    Text("Current HLS State : \(controller.hlsState.rawValue)")
+                    Text("Current HLS State : \(hlsStatusText)")
                         .foregroundColor(.white)
                         .font(.headline)
                     
@@ -46,10 +46,7 @@ struct MeetingView: View {
                     ScrollView {
                         LazyVGrid(columns: columns) {
                             ForEach(controller.participants, id: \.id) { participant in
-                                ParticipantContainerView(
-                                    participant: participant,
-                                    controller: controller
-                                )
+                                ParticipantContainerView(participant: participant)
                                 .frame(height: 200, alignment: .center)
                                 
                             }
@@ -58,9 +55,9 @@ struct MeetingView: View {
                     
                     Spacer()
                 } else {
-                    if ((controller.hlsState == .HLS_STARTED || controller.hlsState == .HLS_PLAYABLE) && controller.playbackURL != nil) {
+                    if let url = controller.playbackURL {
                         HLSVideoPlayer(
-                            url: URL(string: controller.playbackURL ?? "")!,
+                            url: url,
                             width: .infinity,
                             height: .infinity
                         )
@@ -98,6 +95,17 @@ struct MeetingView: View {
     }
     
     
+    /// The `hls` field as text: idle, starting, live, stopping or failed with its error code.
+    private var hlsStatusText: String {
+        switch controller.hls {
+        case nil, .idle: return "idle"
+        case .starting: return "starting"
+        case .live(_, let playable, _): return playable ? "playable" : "live"
+        case .stopping: return "stopping"
+        case .failed(let error): return "failed (\(error.code.rawValue))"
+        }
+    }
+
     // MARK: Header UI
     private var header: some View {
         HStack {
@@ -109,7 +117,6 @@ struct MeetingView: View {
             
             Button {
                 controller.leaveMeeting()
-                dismiss()
             } label: {
                 Text("Leave")
                     .font(.headline)
@@ -129,11 +136,11 @@ struct MeetingView: View {
     private var hostControls: some View {
         HStack(spacing: 14) {
         
-            controlButton(title: (controller.hlsState == .HLS_STARTING || controller.hlsState == .HLS_STARTED || controller.hlsState == .HLS_PLAYABLE) ? "Stop HLS" : "Start HLS") {
-                if (controller.hlsState == .HLS_STARTING || controller.hlsState == .HLS_STARTED || controller.hlsState == .HLS_PLAYABLE) {
+            controlButton(title: controller.isHLSActive ? "Stop HLS" : "Start HLS") {
+                if controller.isHLSActive {
                     controller.stopHLS()
                 } else {
-                    controller.startHLS(meetingId: controller.meetingId, token: AUTH_TOKEN)
+                    controller.startHLS(meetingId: controller.meetingId, token: HOST_TOKEN)
                 }
             }
             

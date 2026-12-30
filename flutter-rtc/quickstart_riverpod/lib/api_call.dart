@@ -11,6 +11,10 @@ Future<String> createRoomId() async {
     headers: {'Authorization': token},
   );
 
-//Destructuring the roomId from the response
+  // A wrong or missing token answers 401 with no roomId
+  if (httpResponse.statusCode != 200) {
+    throw Exception("HTTP ${httpResponse.statusCode}: ${httpResponse.body}");
+  }
+  //Destructuring the roomId from the response
   return json.decode(httpResponse.body)['roomId'];
 }

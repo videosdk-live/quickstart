@@ -6,29 +6,23 @@
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This sample follows the [Quick Start in Flutter using BLoC](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-bloc) guide and uses Flutter SDK v5.0.0.
+This sample uses Flutter SDK **6.0.0-beta.3** with BLoC for state management. See also [Quick Start in Flutter using BLoC](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-bloc).
 
 ## Setup Guide
 
 - Sign up on [VideoSDK](https://app.videosdk.live/) and visit [API Keys](https://app.videosdk.live/api-keys) section to get your API key and Secret key.
 
-- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-tokens)
+- Get familiarized with [Authentication and Tokens](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/authentication-and-token)
 
 <br/>
 
 ## Prerequisites
 
 - Flutter 3.41 or later
-- flutter_bloc v9.0 or later
 - Valid Video SDK [Account](https://app.videosdk.live/)
-- If your target platform is Android:
-  - Android Studio (Latest version recommended)
-  - An arm64 Android device, or an emulator with an arm64-v8a system image, running Android 7.0 (API level 24) or later. 32-bit ARM devices and x86/x86_64 emulators are not supported.
-- If your target platform is iOS:
-  - macOS with Xcode (Latest version recommended)
-  - An iPhone or iPad on iOS 18.0 or later, or the iOS Simulator on a Mac with Apple silicon. The Simulator on an Intel Mac is not supported.
-
-The Flutter SDK v5.0.0 runs on Android and iOS only. See [Supported Device OS](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/supported-browser-and-device-os).
+- Android: Android Studio, and an **arm64** Android device (Android 7.0 / API 24 or later) or an emulator with an **arm64-v8a** system image. x86 and x86_64 emulators are not supported.
+- iOS: macOS with Xcode, and an iPhone or iPad on **iOS 18.0** or later. The iOS Simulator works only on a Mac with Apple silicon.
+- Web, macOS and Windows are not supported by the SDK.
 
 <br/>
 
@@ -53,7 +47,7 @@ flutter pub get
 
 ### 3. Update the api_call.dart file
 
-Update the api_call.dart file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Update `token` in the `lib/api_call.dart` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
 
 ```dart
 String token = "<Generated-from-dashboard>";
@@ -69,25 +63,37 @@ flutter run
 
 <br/>
 
+## How the state works
+
+`RoomCubit` joins the room, watches the SDK's live values (who is in the room, their cameras, your mic and camera) and emits a new `RoomViewState` on each change. The widgets rebuild with `BlocBuilder`.
+
+- `lib/bloc/room_cubit.dart` - join, leave, mic and camera
+- `lib/bloc/room_view_state.dart` - what the screen shows
+
+<br/>
+
+## Key Concepts
+
+- `Room` - A Room represents Real time audio and video communication.
+- `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
+- `Participant` - Participant represents someone who is attending the room's session, `VideoSDK.me` represents self (You), for this self, other participants are `remote participants`.
+- `MediaState` - The state of a participant's camera or mic, such as `live` or `off`. `VideoView` shows a participant's camera.
+
+<br/>
+
 ## Project Configuration
 
-The sample is already configured as described in [Integrate Flutter SDK](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/flutter-sdk). If you build your own app, apply the same settings.
+This sample is already configured. If you are adding the SDK to your own app, follow [Install the Flutter SDK](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/flutter-sdk). In short:
 
 ### Dependencies
 
 ```yaml
 dependencies:
-  videosdk: ^5.0.0
-  # permission_handler 13 needs Android Gradle Plugin 9, so pin it to version 12.
+  videosdk: 6.0.0-beta.3
   permission_handler: ^12.0.1
   http: ^1.4.0
   flutter_bloc: ^9.1.1
   equatable: ^2.0.7
-
-flutter:
-  # The SDK's iOS plugin ships as a Swift Package.
-  config:
-    enable-swift-package-manager: true
 ```
 
 ### Android
@@ -107,13 +113,14 @@ Add the following permissions to `android/app/src/main/AndroidManifest.xml`.
 <uses-permission android:name="android.permission.WAKE_LOCK" />
 ```
 
-In `android/app/build.gradle.kts`, use Java 17, set `minSdk` to 24 and build for arm64-v8a only.
+In `android/app/build.gradle.kts`, use Java 17, turn on core library desugaring, set `minSdk` to 24 or higher and build for arm64-v8a only:
 
 ```kotlin
 android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -123,15 +130,13 @@ android {
         }
     }
 }
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
 ```
 
-Add this line to `android/gradle.properties`, so Flutter does not add its own ABIs to the filter.
-
-```properties
-disable-abi-filtering=true
-```
-
-Keep the SDK's classes in release builds with `android/app/proguard-rules.pro`.
+Add `disable-abi-filtering=true` to `android/gradle.properties`, and keep the SDK's classes in release builds with `android/app/proguard-rules.pro`:
 
 ```
 -keep class videosdk.org.** { *; }
@@ -149,23 +154,13 @@ Add the following entries to `ios/Runner/Info.plist`:
 <string>$(PRODUCT_NAME) Microphone Usage!</string>
 ```
 
-Set the iOS deployment target to 18.0 in Xcode, and in `ios/Podfile`:
+Turn on Swift Package Manager in `pubspec.yaml`, and set the iOS deployment target to 18.0:
 
-```ruby
-platform :ios, '18.0'
+```yaml
+flutter:
+  config:
+    enable-swift-package-manager: true
 ```
-
-<br/>
-
-## Key Concepts
-
-- `Room` - A Room represents Real time audio and video communication.
-
-  **`Note : Don't confuse with Room and Meeting keyword, both are same thing 😃`**
-
-- `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
-- `Participant` - Participant represents someone who is attending the room's session, `local partcipant` represents self (You), for this self, other participants are `remote participants`.
-- `RTCStream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
 
 <br/>
 
@@ -190,33 +185,26 @@ Token is used to create and validate a room using API and also initialise a room
 
 <br/>
 
-## [Initialize a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/initialise-meeting)
+## [Join a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/join-room)
 
-- You can initialize the room using `createRoom()` method. `createRoom()` will generate a new `Room` object and the initiated room will be returned.
-
-```dart
-Room room = VideoSDK.createRoom(
-  roomId: "abcd-efgh-ijkl",
-  token: "YOUR TOKEN",
-  participantName: "GUEST",
-  micEnabled: true,
-  camEnabled: true,
-  defaultCamera: FacingMode.FRONT,
-);
-```
-
-<br/>
-
-## [Join a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/join-meeting)
-
-On Android, the SDK does not ask for camera and microphone permission, so ask before you join. `join()` throws a `VideoSDKError` when it fails.
+- You are `VideoSDK.me`. Turn on your camera and mic, set your name, then `join()` returns the `Room`. `autoSubscribe` receives everyone's audio and video.
+- On Android, the SDK does not ask for camera and microphone permission. Ask before you turn them on. `join()` throws a `VideoSDKException` if the room cannot be joined.
 
 ```dart
 await VideoSDK.requestPermissions();
+
+final me = VideoSDK.me;
+await me.setCamera(true);
+await me.setMic(true);
+await me.setName("Guest");
 try {
-  await room.join();
-} on VideoSDKError catch (error) {
-  log("Could not join the room: ${error.code} ${error.name}");
+  Room room = await me.join(
+    "abcd-efgh-ijkl",
+    "YOUR TOKEN",
+    options: const RoomOptions(autoSubscribe: true),
+  );
+} on VideoSDKException catch (error) {
+  // Show error.code
 }
 ```
 
@@ -226,10 +214,10 @@ try {
 
 ```dart
 // unmute mic
-await room.unmuteMic();
+await VideoSDK.me.setMic(true);
 
 // mute mic
-await room.muteMic();
+await VideoSDK.me.setMic(false);
 ```
 
 <br/>
@@ -238,72 +226,83 @@ await room.muteMic();
 
 ```dart
 // enable webcam
-await room.enableCam();
+await VideoSDK.me.setCamera(true);
 
 // disable webcam
-await room.disableCam();
+await VideoSDK.me.setCamera(false);
 ```
 
 <br/>
 
-## [Leave or End Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-room)
 
 ```dart
 // Only one participant will leave/exit the room; the rest of the participants will remain.
 await room.leave();
+// Leaving also turns off your camera, mic and everything else the call opened.
 
 // The room will come to an end for each and every participant. So, use this function in accordance with your requirements.
 await room.end();
 ```
 
-These actions return a `Future` that throws a `VideoSDKError` when the action fails, so await them inside `try` / `catch`.
+These actions return a `Future` that throws a `VideoSDKException` when the action fails, so await them inside `try` / `catch`.
 
 <br/>
 
-## [Listen for Room Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/get-notified/room-events)
+## [Listen for Room Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/get-notified/room-state)
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins.
+The room's state keeps itself current: read a field's `.value`, or rebuild on each change with a `ValueListenableBuilder`. Events that mark a moment are streams.
 
 ```dart
-room.on(Events.roomJoined, () {
-  // This event will be emitted when a localParticipant(you) successfully joined the room.
+// The room you are in: null before the join, and again once you leave, a host removes you or the room ends.
+VideoSDK.me.room.value;
+
+// Everyone else in the room, kept current, including those already there when you joined.
+ValueListenableBuilder<List<RemoteParticipant>>(
+  valueListenable: room.participants,
+  builder: (context, participants, _) => Text("${participants.length} others"),
+);
+
+VideoSDK.me.roomLeft.listen((event) {
+  // This event will be emitted when a localParticipant(you) left the room, or a host removed you: event.reason.
 });
 
-room.on(Events.roomLeft, (LeaveReason? reason) {
-  // This event will be emitted when a localParticipant(you) left the room.
-  // The room releases itself after this event. To join again, create a new Room.
+room.participantJoined.listen((event) {
+  // This event will be emitted when a new participant joined the room: event.participant.
 });
 
-room.on(Events.participantJoined, (Participant participant) {
-  // This event will be emitted when a new participant joined the room.
-  // [participant]: new participant who joined the room
+room.participantLeft.listen((event) {
+  // This event will be emitted when a joined participant left the room: event.participant, event.reason.
 });
 
-room.on(Events.participantLeft, (Participant participant, LeaveReason reason) {
-  // This event will be emitted when a joined participant left the room.
-  // [participant]: participant who left the room
+VideoSDK.errors.listen((event) {
+  // This event will be emitted for every failure with no call to throw from, the room's included: event.error.code.
 });
 ```
+
+Streams on `VideoSDK.me` and `VideoSDK.errors` outlive the room, so cancel the `StreamSubscription` that `listen` returns.
 
 <br/>
 
-## [Listen for Stream Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/get-notified/media-events)
+## [Listen for Media Events](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/get-notified/participant-state)
 
-Stream events are delivered on the Room for every participant. `stream.participantId` tells whose stream it is.
+Each participant, you included, has `cameras` and `microphones` lists, one entry per device, and `screen` for a screen share. Each camera and mic has `on` (is it on?) and `state`, such as `live` or `muted`.
 
 ```dart
-room.on(Events.streamEnabled, (RTCStream stream) {
-  // This event will be triggered whenever a participant's video, audio or screen share stream is enabled.
-});
+ValueListenableBuilder<List<Camera>>(
+  valueListenable: participant.cameras,
+  // Rebuilds whenever the participant's cameras change
+  builder: (context, cameras, _) =>
+      Text(cameras.any((camera) => camera.on) ? "Camera on" : "Camera off"),
+);
 
-room.on(Events.streamDisabled, (RTCStream stream) {
-  // This event will be triggered whenever a participant's video, audio or screen share stream is disabled.
-});
+// Or read it once
+participant.microphones.value.any((mic) => mic.on);
 ```
 
-Upgrading from an earlier SDK version? Follow the [Migration Guide - v4.0.1 → v5.0.0](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/migration-guide). If something does not work, check the [Known Issues](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/known-issues).
+Show a participant's camera with `VideoView(participant: participant)`.
 
-If you want to learn more about the SDK, read the Complete Documentation of [Flutter VideoSDK](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/flutter-sdk)
+If you want to learn more about the SDK, read the Complete Documentation of [Flutter VideoSDK](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/concept-and-architecture)
 
 <br/>
 

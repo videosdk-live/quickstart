@@ -46,7 +46,16 @@
           "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera",
           "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone"
         }
-      ]
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraMavenRepos": ["https://central.sonatype.com/repository/maven-snapshots/"]
+          }
+        }
+      ],
+      "./with-videosdk-android"
     ]
   }
 }

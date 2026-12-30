@@ -5,18 +5,21 @@ import {
   TextInput,
   View,
   FlatList,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import {
   RoomProvider,
   useRoom,
   useParticipant,
-  useMediaDevice,
+  useMe,
+  useDevices,
+  VideoView,
   Constants,
-  MediaStream,
-  RTCView,
 } from "@videosdk.live/react-native-sdk";
 import { createMeeting, token } from "./api";
+
+const showError = (message, error) => console.error(message, error.code);
 
 function JoinScreen(props) {
   const [meetingVal, setMeetingVal] = useState("");
@@ -70,7 +73,6 @@ function JoinScreen(props) {
           borderRadius: 6,
         }}
         onPress={() => {
-          console.log("dmeo user ");
           props.getMeetingId(meetingVal);
         }}
       >
@@ -82,12 +84,14 @@ function JoinScreen(props) {
   );
 }
 
-const Button = ({ onPress, buttonText, backgroundColor }) => {
+const Button = ({ onPress, buttonText, backgroundColor, disabled }) => {
   return (
     <TouchableOpacity
       onPress={onPress}
+      disabled={disabled}
       style={{
         backgroundColor: backgroundColor,
+        opacity: disabled ? 0.4 : 1,
         justifyContent: "center",
         alignItems: "center",
         padding: 12,
@@ -99,33 +103,24 @@ const Button = ({ onPress, buttonText, backgroundColor }) => {
   );
 };
 
-function ParticipantView({ participantId }) {
-  const { webcamStream, webcamOn } = useParticipant(participantId);
+function ParticipantView({ participant }) {
+  const { cameras } = useParticipant(participant);
 
-  return webcamOn && webcamStream ? (
-    <>
-      <RTCView
-        streamURL={new MediaStream([webcamStream?.track]).toURL()}
-        objectFit={"cover"}
-        style={{
-          height: 300,
-          marginVertical: 8,
-          marginHorizontal: 8,
-        }}
-      />
-    </>
-  ) : (
-    <View
-      style={{
-        backgroundColor: "grey",
-        height: 300,
-        justifyContent: "center",
-        alignItems: "center",
-        marginVertical: 8,
-        marginHorizontal: 8,
-      }}
-    >
-      <Text style={{ fontSize: 16 }}>NO MEDIA</Text>
+  return (
+    <View style={{ height: 300, marginVertical: 8, marginHorizontal: 8 }}>
+      <VideoView participant={participant} style={{ flex: 1 }} />
+      {!cameras.some((camera) => camera.on) ? (
+        <View
+          style={{
+            ...StyleSheet.absoluteFill,
+            backgroundColor: "grey",
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ fontSize: 16 }}>NO MEDIA</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -135,7 +130,7 @@ function ParticipantList({ participants }) {
     <FlatList
       data={participants}
       renderItem={({ item }) => {
-        return <ParticipantView participantId={item} />;
+        return <ParticipantView participant={item} />;
       }}
     />
   ) : (
@@ -153,42 +148,39 @@ function ParticipantList({ participants }) {
 }
 
 function ControlsContainer() {
-  const { join, leave, toggleCam, toggleMic } = useRoom({});
-  const { requestPermission } = useMediaDevice();
+  const { requestPermissions } = useDevices();
+  const { cameras, microphones, setCamera, setMic } = useMe();
+  const { room, join, leave } = useRoom();
 
   const handleJoin = async () => {
     try {
-      // Android no longer asks for camera and microphone access by itself
-      await requestPermission(Constants.permission.AUDIO_AND_VIDEO);
+      await requestPermissions([
+        Constants.Permission.CAMERA,
+        Constants.Permission.MICROPHONE,
+      ]);
       await join();
     } catch (error) {
-      console.error("Failed to join meeting", error);
+      showError("Failed to join meeting", error);
     }
   };
 
   const handleToggleWebcam = async () => {
     try {
-      await toggleCam();
+      await setCamera(!cameras.some((camera) => camera.on));
     } catch (error) {
-      console.error("Failed to toggle webcam", error);
+      showError("Failed to toggle webcam", error);
     }
   };
 
   const handleToggleMic = async () => {
     try {
-      await toggleMic();
+      await setMic(!microphones.some((microphone) => microphone.on));
     } catch (error) {
-      console.error("Failed to toggle mic", error);
+      showError("Failed to toggle mic", error);
     }
   };
 
-  const handleLeave = async () => {
-    try {
-      await leave();
-    } catch (error) {
-      console.error("Failed to leave meeting", error);
-    }
-  };
+  const handleLeave = () => leave();
 
   return (
     <View
@@ -202,6 +194,7 @@ function ControlsContainer() {
         onPress={handleJoin}
         buttonText={"Join"}
         backgroundColor={"#1178F8"}
+        disabled={!!room}
       />
       <Button
         onPress={handleToggleWebcam}
@@ -217,24 +210,23 @@ function ControlsContainer() {
         onPress={handleLeave}
         buttonText={"Leave"}
         backgroundColor={"#FF0000"}
+        disabled={!room}
       />
     </View>
   );
 }
 
 function MeetingView() {
-  // Get `participants` from useRoom Hook
-  const { participants, roomId } = useRoom({});
-  const participantsArrId = [...participants.keys()];
+  const { me } = useMe();
+  const { id, room, participants } = useRoom();
+  const everyone = room ? [me, ...participants] : [];
 
   return (
     <View style={{ flex: 1 }}>
-      {roomId ? (
-        <Text style={{ fontSize: 18, padding: 12 }}>
-          Meeting Id :{roomId}
-        </Text>
+      {id ? (
+        <Text style={{ fontSize: 18, padding: 12 }}>Meeting Id :{id}</Text>
       ) : null}
-      <ParticipantList participants={participantsArrId} />
+      <ParticipantList participants={everyone} />
       <ControlsContainer />
     </View>
   );
@@ -245,7 +237,8 @@ function AppContent() {
 
   const getMeetingId = async (id) => {
     if (!token) {
-      console.log("PLEASE PROVIDE TOKEN IN api.js FROM app.videosdk.live");
+      console.error("PLEASE PROVIDE TOKEN IN api.js FROM app.videosdk.live");
+      return;
     }
     const meetingId = id == null ? await createMeeting({ token }) : id;
     setMeetingId(meetingId);
@@ -254,14 +247,12 @@ function AppContent() {
   return meetingId ? (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#F6F6FF" }}>
       <RoomProvider
-        config={{
-          roomId: meetingId,
-          micEnabled: true,
-          camEnabled: true,
-          participantName: "Expo User",
-          defaultCamera: "front",
-        }}
+        roomId={meetingId}
         token={token}
+        name="Expo User"
+        cameraEnabled
+        micEnabled
+        roomOptions={{ autoSubscribe: true }}
       >
         <MeetingView />
       </RoomProvider>

@@ -11,18 +11,26 @@ class JoinScreen extends StatelessWidget {
 
   void onCreateButtonPressed(BuildContext context) async {
     // call api to create room and then navigate to RoomScreen with roomId,token
-    await createRoomId().then((roomId) {
+    final String roomId;
+    try {
+      roomId = await createRoomId();
+    } catch (error) {
       if (!context.mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => BlocProvider<RoomCubit>(
-            create: (_) => RoomCubit(),
-            child: RoomScreen(roomId: roomId, token: token),
-          ),
-        ),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Could not create a room: $error")),
       );
-    });
+      return;
+    }
+    if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BlocProvider<RoomCubit>(
+          create: (_) => RoomCubit(),
+          child: RoomScreen(roomId: roomId, token: token),
+        ),
+      ),
+    );
   }
 
   void onJoinButtonPressed(BuildContext context) {

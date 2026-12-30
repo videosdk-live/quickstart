@@ -11,20 +11,21 @@ import Combine
 import VideoSDKRTC
 
 // MARK: - MeetingViewController (ViewModel)
+@MainActor
 class MeetingViewController: ObservableObject {
 
-    @Published var participants: [Participant] = []
-    @Published var hlsState: HLSState = .HLS_STOPPED
-    @Published var isMicOn: Bool = true
-    @Published var isWebcamOn: Bool = true
-    @Published var meeting: Room? = nil
-    @Published var participantVideoTracks: [String: RTCVideoTrack] = [:]
-    @Published var participantMicStatus: [String: Bool] = [:]
-    @Published var playbackURL: String? = nil
+    /// The host's own tile first, then everyone else in the room.
+    @Published var participants: [any Participant] = []
+    @Published var hls: ServiceState? = nil
+    @Published var isMicOn: Bool = false
+    @Published var isWebcamOn: Bool = false
+    @Published var meeting: (any Room)? = nil
+    @Published var playbackURL: URL? = nil
 
     // Navigation trigger to exit meeting screen
     @Published var shouldExitMeeting: Bool = false
 
+    /// `VideoSDK.me` outlives the room, so these watches are cancelled on leave.
     private var cancellables = Set<AnyCancellable>()
     let meetingId: String
     let role: UserRole
@@ -33,44 +34,80 @@ class MeetingViewController: ObservableObject {
         self.meetingId = meetingId
         self.role = role
 
+        VideoSDK.me.roomLeft.publisher
+            .sink { [weak self] _ in self?.finishLeaving() }
+            .store(in: &cancellables)
+
         // Auto-start meeting logic when created
-        initializeMeeting()
+        Task { await initializeMeeting() }
     }
 
     // MARK: - Meeting Initialization
-    func initializeMeeting() {
-        Task { @MainActor in
-            // the camera track needs camera permission first; without it the SDK opens the default camera
-            let isHost = self.role != .viewer
-            let videoMediaTrack = isHost ? try? await VideoSDK.createCameraVideoTrack(
-                encoderConfig: .h720p_w1280p,
-                facingMode: .front,
-                multiStream: true
-            ) : nil
-            do {
-                self.meeting = try VideoSDK.createRoom(
-                    roomId: self.meetingId,
-                    token: AUTH_TOKEN,
-                    participantName: "John doe",
-                    micEnabled: isHost && self.isMicOn,
-                    camEnabled: isHost && self.isWebcamOn,
-                    mode: isHost ? .SEND_AND_RECV : .SIGNALLING_ONLY,
-                    multiStream: true,
-                    customCameraTrack: videoMediaTrack
-                )
-            } catch {
-                print("Setup failed: \(error)")
-                self.shouldExitMeeting = true
-                return
-            }
+    /// Joins with the role's token, publishes as the host, then watches the room.
+    private func initializeMeeting() async {
+        let me = VideoSDK.me
+        let isHost = role == .host
+        let room: any Room
+        do {
+            try await me.setName("John doe")
+            room = try await me.join(
+                roomID: meetingId,
+                token: role.token,
+                options: RoomOptions(autoSubscribe: isHost, eventsFrom: [.whoCanPublish])
+            )
+        } catch {
+            print("Join failed: \(error.code.rawValue)")
+            shouldExitMeeting = true
+            return
+        }
+        meeting = room
 
-            // Add event listeners and join the meeting
-            self.meeting?.addEventListener(self)
+        if isHost {
+            _ = try? await me.setCamera(on: true)
+            _ = try? await me.setMic(on: true)
+        }
+        watch(room)
+        await watchMessages(room)
+    }
+
+    private func watch(_ room: any Room) {
+        let me = VideoSDK.me
+        room.participants.publisher
+            .sink { [weak self] remotes in
+                self?.participants = self?.role == .host ? [me] + remotes : remotes
+            }
+            .store(in: &cancellables)
+
+        me.microphones.publisher
+            .sink { [weak self] microphones in self?.isMicOn = microphones.contains { $0.on } }
+            .store(in: &cancellables)
+
+        me.cameras.publisher
+            .sink { [weak self] cameras in self?.isWebcamOn = cameras.contains { $0.on } }
+            .store(in: &cancellables)
+
+        room.hls.publisher
+            .sink { [weak self] state in
+                self?.hls = state
+                if case .live(let urls, let playable, _) = state, playable {
+                    self?.playbackURL = urls?.playback
+                } else {
+                    self?.playbackURL = nil
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// NOTE:  This will only work in the custom-template scenario
+    private func watchMessages(_ room: any Room) async {
+        for tag in ["CHANGE_BACKGROUND", "VIEWER_MESSAGE"] {
             do {
-                try await self.meeting?.join()
+                let messages = try await room.dataReceived(tag: tag)
+                messages.publisher
+                    .sink { print("Message received: \($0.text ?? "") for tag: \(tag)") }
+                    .store(in: &cancellables)
             } catch {
-                print("Join failed: \(error)")
-                self.shouldExitMeeting = true
+                print("Could not listen for \(tag): \(error.code.rawValue)")
             }
         }
     }
@@ -121,196 +158,61 @@ class MeetingViewController: ObservableObject {
     }
 
     func stopHLS() {
-        Task { try? await self.meeting?.stopHLS() }
+        guard let meeting else { return }
+        Task {
+            do throws(VideoSDKError) { try await meeting.stopHLS() } catch { print("Stop HLS failed: \(error.code.rawValue)") }
+        }
+    }
+
+    /// True while HLS is starting or live, so the host sees Stop instead of Start.
+    var isHLSActive: Bool {
+        switch hls {
+        case .starting, .live: return true
+        default: return false
+        }
     }
 
     // MARK: - Media Toggles
     func toggleMic() {
-        guard let room = meeting else { return }
-        Task { @MainActor in
-            do {
-                if room.isMicEnabled { try await room.muteMic() } else { try await room.unmuteMic() }
+        Task {
+            do throws(VideoSDKError) {
+                try await VideoSDK.me.setMic(on: !isMicOn)
             } catch {
-                print("Mic toggle failed: \(error)")
+                print("Mic toggle failed: \(error.code.rawValue)")
             }
-            self.isMicOn = room.isMicEnabled
         }
     }
-    
+
     func toggleWebcam() {
-        guard let room = meeting else { return }
-        Task { @MainActor in
-            do {
-                if room.isCamEnabled { try await room.disableCam() } else { try await room.enableCam() }
+        Task {
+            do throws(VideoSDKError) {
+                try await VideoSDK.me.setCamera(on: !isWebcamOn)
             } catch {
-                print("Webcam toggle failed: \(error)")
+                print("Webcam toggle failed: \(error.code.rawValue)")
             }
-            self.isWebcamOn = room.isCamEnabled
         }
     }
 
     // MARK: - Leave Meeting
+    /// Stops HLS first, then leaves; leave() turns off the camera and mic itself.
     func leaveMeeting() {
-        if role == .host {
-            if self.hlsState == .HLS_STARTED || self.hlsState == .HLS_PLAYABLE
-                || self.hlsState == .HLS_STARTING
-            {
-                stopHLS()
-            }
-        }
-        Task { try? await self.meeting?.leave() }
-    }
-}
-
-extension MeetingViewController: RoomEventListener {
-
-    func onRoomJoined() {
-        guard let localParticipant = self.meeting?.localParticipant else {
+        guard let meeting else {
+            shouldExitMeeting = true
             return
         }
-        let isExist = participants.first { $0.id == localParticipant.id } != nil
-        if !isExist && (localParticipant.mode != .SIGNALLING_ONLY) {
-            participants.append(localParticipant)
-        }
-        // add event listener
-        localParticipant.addEventListener(self)
-        /// NOTE:  This will only work in the custom-template scenario
         Task {
-            do {
-                let subscriptionOptions = PubSubSubscribeOptions(
-                    oldMessageLimit: 20,
-                    realtimeOverflow: .QUEUE,
-                    maxQueue: 100,
-                    newMessageLimit: 500
-                )
-
-                try await meeting?.pubSub.subscribe(
-                    topic: "CHANGE_BACKGROUND",
-                    listener: self,
-                    options: subscriptionOptions
-                )
-                try await meeting?.pubSub.subscribe(
-                    topic: "VIEWER_MESSAGE",
-                    listener: self
-                )
-            } catch {
-                print(
-                    "Error while subscribing to pubsub: \(error)"
-                )
+            if role == .host && isHLSActive {
+                do throws(VideoSDKError) { try await meeting.stopHLS() } catch { print("Stop HLS failed: \(error.code.rawValue)") }
             }
+            await meeting.leave()
+            finishLeaving()
         }
     }
 
-    func onParticipantJoined(_ participant: Participant) {
-        let isExist = participants.first { $0.id == participant.id } != nil
-        if !isExist && (participant.mode != .SIGNALLING_ONLY) {
-            participants.append(participant)
-        }
-        // add listener
-        participant.addEventListener(self)
-    }
-
-    func onParticipantLeft(_ participant: Participant, reason: LeaveReason) {
-        participants = participants.filter({ $0.id != participant.id })
-    }
-
-    func onRoomLeft(reason: LeaveReason) {
-        meeting?.localParticipant.removeEventListener(self)
-        meeting?.removeEventListener(self)
+    /// Stops watching and closes the screen.
+    private func finishLeaving() {
+        cancellables.removeAll()
         participants.removeAll()
-        // Trigger exit when meeting is left
-        DispatchQueue.main.async {
-            self.shouldExitMeeting = true
-        }
+        shouldExitMeeting = true
     }
-
-    func onRoomStateChanged(roomState meetingState: RoomState) {
-        switch meetingState {
-        case .DISCONNECTED, .FAILED:
-            print("Meeting State: \(meetingState.rawValue)")
-            participants.removeAll()
-            // Trigger exit on disconnect/failure
-            DispatchQueue.main.async {
-                self.shouldExitMeeting = true
-            }
-        default:
-            print("Meeting State: \(meetingState.rawValue)")
-        }
-    }
-
-    func onHlsStateChanged(state: HLSState, hlsUrl: HLSUrl?) {
-        hlsState = state
-        switch state {
-        case .HLS_PLAYABLE:
-            print("HLS State: \(state.rawValue)")
-            playbackURL = hlsUrl?.playbackHlsUrl ?? ""
-        default:
-            print("HLS State: \(state.rawValue)")
-        }
-    }
-
-    func onQualityLimitation(
-        type: VideoSDKRTC.QualityLimitationType,
-        state: VideoSDKRTC.QualityLimitationState,
-        timestamp: Int
-    ) {
-        print("Quality limitation for \(type.rawValue) is \(state.rawValue)")
-    }
-
-}
-
-extension MeetingViewController: ParticipantEventListener {
-    func onStreamEnabled(
-        _ stream: RTCStream,
-        forParticipant participant: Participant
-    ) {
-        if let track = stream.track as? RTCVideoTrack {
-            DispatchQueue.main.async {
-                if stream.kind == .video
-                {
-                    self.participantVideoTracks[participant.id] = track
-                }
-            }
-        }
-
-        if stream.kind == .audio {
-            self.participantMicStatus[participant.id] = true  // Mic enabled
-        }
-    }
-
-    func onStreamDisabled(
-        _ stream: RTCStream,
-        forParticipant participant: Participant
-    ) {
-        DispatchQueue.main.async {
-            if stream.kind == .video {
-                self.participantVideoTracks.removeValue(forKey: participant.id)
-            }
-        }
-        if stream.kind == .audio {
-            // Update microphone state for this participant
-            self.participantMicStatus[participant.id] = false  // Mic disabled
-
-        }
-    }
-}
-
-extension MeetingViewController: PubSubMessageListener {
-
-    func onOldMessagesReceived(
-        _ messages: [PubSubMessage],
-        info: PubSubHistoryInfo
-    ) {
-        print(
-            "Old Message(s) received: \(messages.count) and isLast: \(info.isLast)"
-        )
-    }
-
-    func onMessageReceived(_ message: VideoSDKRTC.PubSubMessage) {
-        /// NOTE:  This will only work in the custom-template scenario
-        print(
-            "Message received: \(message.message) for topic: \(message.topic)"
-        )
-    }
-
 }

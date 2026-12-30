@@ -36,6 +36,7 @@ struct RoomView: View {
                 // HEADER
                 header
                 
+                // Who can publish sees the grid, everyone else sees the stream
                 if controller.grant.canPublish {
                     // HLS State
                     Text("Current HLS State : \(hlsStatusText)")

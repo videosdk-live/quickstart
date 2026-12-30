@@ -10,9 +10,9 @@ import org.json.JSONObject
 class MainApplication: Application() {
 
     // Generate tokens at https://app.videosdk.live/api-keys and paste them here.
-    // Grant: canPublish and canSubscribe. It also creates the stream.
+    // Grant: canJoinDirectly, canPublish and canSubscribe. It also creates the stream.
     val hostToken = "YOUR_TOKEN"
-    // Grant: canSubscribe only.
+    // Grant: canJoinDirectly and canSubscribe.
     val audienceToken = "YOUR_TOKEN"
 
     override fun onCreate() {

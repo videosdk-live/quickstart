@@ -6,7 +6,7 @@
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This sample uses Flutter SDK **6.0.0-beta.1** and follows the [Flutter Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start).
+This sample uses Flutter SDK **6.0.0-beta.3** and follows the [Flutter Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start).
 
 ## Setup Guide
 

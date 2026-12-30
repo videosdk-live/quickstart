@@ -32,6 +32,7 @@ struct JoinStreamView: View {
                         .padding(.bottom,50)
             
                     // Create Room Button
+                    // Step 1: create a stream with the host token
                     HStack {
                         NavigationLink(
                             destination: LiveStreamView(userName: name.isEmpty ? "Host" : name, token: HOST_TOKEN)
@@ -67,6 +68,7 @@ struct JoinStreamView: View {
                     .padding(.horizontal)
                     
                     // Buttons Stack
+                    // Step 2: join with the host token or the audience token
                     VStack(spacing: 16) {
                         
                         HStack(spacing: 16) {

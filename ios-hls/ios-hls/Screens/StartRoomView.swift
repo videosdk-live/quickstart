@@ -7,12 +7,14 @@
 
 import SwiftUI
 
+// Step 1: paste your two tokens
 #warning("Provide a host token and an audience token")
 /// Grant: canPublish, canSubscribe, canToggleHLS. Also creates rooms.
 let HOST_TOKEN: String = "YOUR_HOST_TOKEN"
 /// Grant: canSubscribe.
 let AUDIENCE_TOKEN: String = "YOUR_AUDIENCE_TOKEN"
 
+// Step 2: check whether the host token can publish
 /// Reads `canPublish` from the token's grant before joining; a token that cannot be read is left for `join()` to refuse.
 func tokenAllowsPublishing(_ token: String) -> Bool {
     let parts = token.split(separator: ".")
@@ -68,6 +70,7 @@ struct StartRoomView: View {
                     
                     Spacer()
                     
+                    // Step 3: create a room, or join one with its ID
                     animatedButton(title: "Create Room", bgColor: .blue) {
                         if (!isLoading) {
                             Task {

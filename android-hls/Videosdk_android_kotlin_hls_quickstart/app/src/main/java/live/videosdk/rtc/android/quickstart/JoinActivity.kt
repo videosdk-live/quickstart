@@ -13,13 +13,15 @@ import androidx.core.content.ContextCompat
 import com.androidnetworking.AndroidNetworking
 import com.androidnetworking.error.ANError
 import com.androidnetworking.interfaces.JSONObjectRequestListener
-import live.videosdk.rtc.android.lib.Mode
 import org.json.JSONException
 import org.json.JSONObject
 
 class JoinActivity : AppCompatActivity() {
-    //Replace with the token you generated from the VideoSDK Dashboard
-    private var sampleToken = ""
+    // Replace with tokens you generated from the VideoSDK Dashboard
+    // Host token grants: canJoinDirectly, canPublish, canSubscribe, canModerateMedia, canToggleHls. Also creates rooms.
+    private val hostToken = "YOUR_TOKEN"
+    // Viewer token grants: canJoinDirectly, canSubscribe
+    private val viewerToken = "YOUR_TOKEN"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +36,7 @@ class JoinActivity : AppCompatActivity() {
         // create meeting and join as Host
         btnCreate.setOnClickListener {
             createMeeting(
-                sampleToken
+                hostToken
             )
         }
 
@@ -46,9 +48,9 @@ class JoinActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val intent = Intent(this@JoinActivity, MeetingActivity::class.java)
-            intent.putExtra("token", sampleToken)
+            intent.putExtra("token", hostToken)
             intent.putExtra("meetingId", meetingId)
-            intent.putExtra("mode", Mode.SEND_AND_RECV.name)
+            intent.putExtra("isHost", true)
             startActivity(intent)
         }
 
@@ -60,9 +62,9 @@ class JoinActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val intent = Intent(this@JoinActivity, MeetingActivity::class.java)
-            intent.putExtra("token", sampleToken)
+            intent.putExtra("token", viewerToken)
             intent.putExtra("meetingId", meetingId)
-            intent.putExtra("mode", Mode.SIGNALLING_ONLY.name)
+            intent.putExtra("isHost", false)
             startActivity(intent)
         }
     }
@@ -80,9 +82,9 @@ class JoinActivity : AppCompatActivity() {
 
                         // starting the MeetingActivity with received roomId and our sampleToken
                         val intent = Intent(this@JoinActivity, MeetingActivity::class.java)
-                        intent.putExtra("token", sampleToken)
+                        intent.putExtra("token", hostToken)
                         intent.putExtra("meetingId", meetingId)
-                        intent.putExtra("mode", Mode.SEND_AND_RECV.name)
+                        intent.putExtra("isHost", true)
                         startActivity(intent)
                     } catch (e: JSONException) {
                         e.printStackTrace()

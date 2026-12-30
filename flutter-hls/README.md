@@ -6,7 +6,7 @@
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This sample uses Flutter SDK 6.0.0-beta.1 and follows the [HLS Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-hls).
+This sample uses Flutter SDK 6.0.0-beta.3 and follows the [HLS Quick Start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-hls).
 
 ## Setup Guide
 
@@ -93,7 +93,7 @@ This sample is already configured. To use the SDK in your own app, follow [Integ
 
 ```yaml
 dependencies:
-  videosdk: 6.0.0-beta.1
+  videosdk: 6.0.0-beta.3
   # Version 13 needs Android Gradle Plugin 9.
   permission_handler: ^12.0.1
   http: ^1.3.0

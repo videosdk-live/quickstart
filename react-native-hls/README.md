@@ -76,7 +76,7 @@ npm run ios
 
 ## Token Generation
 
-Token is used to create and validate a meeting using API and also initialise a meeting.
+Token is used to create and validate a room using API and also initialise a room.
 
 🛠️ `Development Environment`:
 
@@ -88,10 +88,10 @@ Token is used to create and validate a meeting using API and also initialise a m
 
 <br/>
 
-## API: Create and Validate meeting
+## API: Create and Validate room
 
-- `create meeting` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create meeting.
-- `validate meeting`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the meetingId.
+- `create room` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create room.
+- `validate room`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the roomId.
 
 <br/>
 

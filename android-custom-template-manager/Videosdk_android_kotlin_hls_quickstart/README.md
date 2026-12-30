@@ -43,9 +43,9 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 - Development environment requirements:
   - [Java Development Kit](https://www.oracle.com/java/technologies/downloads/)
-  - Android Studio 3.0 or later
+  - A recent version of Android Studio
 - An ARM Android device (or an `arm64-v8a` emulator image) running Android 7.0 (API 24) or later
-- Kotlin 1.8 or later: VideoSDK Android 3.x is Kotlin-only
+- Android Studio with JDK 17 or later; VideoSDK Android 4.x is Kotlin only and is installed from the Maven Central snapshot repository (`4.0.0-beta.3-SNAPSHOT`)
 - Valid [Video SDK Account](https://app.videosdk.live/)
 
 <br/>
@@ -64,8 +64,9 @@ git clone https://github.com/videosdk-live/quickstart.git
 
 Generate temporary token from [Video SDK Account](https://app.videosdk.live/signup).
 
-```js title="JoinActivity.kt"
-private var sampleToken = "TEMPORARY-TOKEN";
+```kotlin title="JoinActivity.kt"
+private val hostToken = "YOUR_TOKEN"
+private val viewerToken = "YOUR_TOKEN"
 ```
 
 ### 3. Run the sample app
@@ -74,22 +75,59 @@ Run the android app with **Shift+F10** or the **▶ Run** from toolbar.
 
 <br/>
 
-## Key Concepts
+## Tokens and grants
 
-- `Room` - A Room represents Real time audio and video communication. (`Room` was called `Meeting` before 3.0.0.)
+The token decides what you may do in a room. Generate tokens on the [API Keys](https://app.videosdk.live/api-keys) page or on your own server.
 
-- `Sessions` - A particular duration you spend in a given meeting is a referred as session, you can
-  have multiple session of a particular roomId.
-- `Participant` - Participant represents someone who is attending the meeting's
-  session, `local partcipant` represents self (You), for this self, other participants
-  are `remote participants`.
-- `RTCStream` - Stream means video or audio media content that is either published
-  by `local participant` or `remote participants`.
-- `Mode` - This sample uses 2 of the modes:
-  1. `Mode.SEND_AND_RECV` (the host): Both audio and video streams will be produced and consumed in this mode.
-  2. `Mode.SIGNALLING_ONLY` (the viewer): Audio and video streams will not be produced or consumed in this mode.
+- Host token: `canJoinDirectly`, `canPublish`, `canSubscribe`, `canModerateMedia`, `canToggleHls`.
+- Viewer token: `canJoinDirectly`, `canSubscribe`.
 
-<br/>
+## Key concepts
+
+- `VideoSDK.me` - You. Join a room, turn your camera and mic on or off, and listen for `roomLeft`.
+- `Room` - The room you are in. `room.participants` lists the others and changes as people join and leave.
+- `Participant` - One person. `participant.attach(view)` shows their camera in a `VideoSDKVideoView`.
+
+## Join a room
+
+```kotlin
+lifecycleScope.launch {
+    try {
+        VideoSDK.me.setName("John Doe")
+        val room = VideoSDK.me.join(roomId, token, RoomOptions(autoSubscribe = true))
+        VideoSDK.me.setCamera(on = true)
+        VideoSDK.me.setMic(on = true)
+        room.participants.collect { others -> /* update your list */ }
+    } catch (e: VideoSDKException) {
+        Log.e("VideoSDK", "Failed: ${e.code}")
+    }
+}
+```
+
+## Start and watch HLS
+
+```kotlin
+// the host starts and stops the stream
+room.startHls(HlsConfig(layout = OutputLayout(type = LayoutType.SPOTLIGHT)))
+room.stopHls()
+
+// the viewer plays it once the server has it ready
+room.hls.collect { state ->
+    val url = (state as? ServiceState.Live)?.takeIf { it.playable }?.urls?.playbackUrl
+}
+```
+
+The player is `ExoPlayer`.
+
+## Custom template
+
+The host starts HLS through the REST API with your `templateUrl` (see `SpeakerFragment.kt`), and sends messages to the template with `me.send(message, tag, SendOptions(persist = true))`. Replace the demo `templateUrl` with your own template.
+
+## Leave
+
+```kotlin
+room.leave()
+```
 
 ## Android Permission
 
@@ -122,200 +160,6 @@ Token is used to create and validate a meeting using API and also initialise a m
 
 - `create meeting` - Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/create-room) to create meeting.
 - `validate meeting`- Please refer this [documentation](https://docs.videosdk.live/api-reference/realtime-communication/validate-room) to validate the meetingId.
-
-<br/>
-
-## [Create a Room](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start)
-
-1. Initialize the `VideoSDK` once with `initialize()`.
-
-```kotlin
-  VideoSDK.initialize(applicationContext)
-```
-
-2. Create the `Room` with the room id, the token and the mode. Use named arguments.
-
-```kotlin
-  val room: Room = VideoSDK.createRoom(
-      roomId = meetingId,
-      token = token,
-      participantName = "John Doe",
-      micEnabled = true,
-      camEnabled = true,
-      mode = Mode.SEND_AND_RECV, // Mode.SIGNALLING_ONLY for a viewer
-  )
-```
-
-## [Join Meeting](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/start-join-meeting)
-
-`join()` and the other actions are `suspend` functions that throw `VideoSDKException`.
-
-```kotlin
-lifecycleScope.launch {
-    try {
-        room.join()
-    } catch (e: VideoSDKException) {
-        Log.e("VideoSDK", "Join failed: ${e.code} ${e.name}")
-    }
-}
-```
-
-## [Leave or End Meeting](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/leave-end-meeting)
-
-```kotlin
-lifecycleScope.launch {
-    // Only one participant will leave/exit the meeting; the rest of the participants will remain.
-    room.leave()
-
-    // The meeting will come to an end for each and every participant. So, use this function in accordance with your requirements.
-    room.end()
-}
-```
-
-## [Setup RoomEventListener](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start)
-
-By implementing `RoomEventListener`, VideoSDK sends callbacks to the client app whenever there is a change or update in the meeting after a user joins.
-
-```kotlin
-  val roomEventListener: RoomEventListener = object : RoomEventListener() {
-
-        override fun onRoomJoined(switchRoomId: String?) {
-           // This event will be emitted when a localParticipant(you) successfully joined the meeting.
-        }
-
-        override fun onRoomLeft(reason: LeaveReason) {
-           // This event will be emitted when a localParticipant(you) left the meeting.
-        }
-
-        override fun onParticipantJoined(participant: Participant) {
-           // This event will be emitted when a new participant joined the meeting.
-           // [participant]: new participant who joined the meeting
-        }
-
-        override fun onParticipantLeft(participant: Participant, reason: LeaveReason) {
-           // This event will be emitted when a joined participant left the meeting.
-           // [participant]: participant who left the meeting
-        }
-
-        override fun onHlsStateChanged(state: HLSState, hlsUrl: HLSUrl?) {
-           // This event will be emitted whenever meeting HLS state changes.
-           // [state] : state of HLS, [hlsUrl] : the playback urls once it is HLS_PLAYABLE
-        }
-    }
-```
-
-<br/>
-
-## Event associated with HLS
-
-- **onHlsStateChanged** - Whenever meeting HLS state changes, then `onHlsStateChanged` event will trigger.
-
-- You can get the **`playbackHlsUrl`** and **`livestreamUrl`** of the HLS to play it on the Viewer side when the state changes to **`HLS_PLAYABLE`**.
-
-```kotlin
-private val roomEventListener: RoomEventListener = object : RoomEventListener() {
-
-  override fun onHlsStateChanged(state: HLSState, hlsUrl: HLSUrl?) {
-    when (state) {
-        HLSState.HLS_STARTING -> Log.d("onHlsStateChanged", "Meeting hls is starting")
-        HLSState.HLS_STARTED -> Log.d("onHlsStateChanged", "Meeting hls is started")
-        HLSState.HLS_PLAYABLE -> {
-            Log.d("onHlsStateChanged", "Meeting hls is playable now")
-            // on hls playable you will receive playbackHlsUrl
-            val playbackHlsUrl = hlsUrl?.playbackHlsUrl
-        }
-        HLSState.HLS_STOPPING -> Log.d("onHlsStateChanged", "Meeting hls is stopping")
-        HLSState.HLS_STOPPED -> Log.d("onHlsStateChanged", "Meeting hls is stopped")
-    }
-  }
-
-}
-```
-
-## Methods and Listeners for Conference(Speaker) mode
-
-## [Mute/Unmute Local Audio](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/mic-controls)
-
-```kotlin
-lifecycleScope.launch {
-    // unmute mic
-    room.unmuteMic()
-
-    // mute mic
-    room.muteMic()
-}
-```
-
-## [Enable/Disable Local Webcam](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/camera-controls)
-
-```kotlin
-lifecycleScope.launch {
-    // enable webcam
-    room.enableCam()
-
-    // disable webcam
-    room.disableCam()
-}
-```
-
-## [Switch Local Webcam](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/features/camera-controls)
-
-```kotlin
-lifecycleScope.launch {
-    // move to the next camera
-    room.changeCam()
-}
-```
-
-## [Start/Stop HLS]()
-
-```kotlin
-lifecycleScope.launch {
-    // start HLS
-    room.startHLS(config = HLSConfig(layout = ConfigLayout(type = ConfigLayoutGrid.SPOTLIGHT)))
-
-    // stop HLS
-    room.stopHLS()
-}
-```
-
-## [Pin/Unpin Participant]()
-
-```kotlin
-lifecycleScope.launch {
-    // pin local participant
-    room.localParticipant.pin(PinType.SHARE_AND_CAM)
-
-    // unpin local participant
-    room.localParticipant.unpin(PinType.SHARE_AND_CAM)
-}
-```
-
-## [Setup ParticipantEventListener](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/quick-start)
-
-By implementing `ParticipantEventListener`, VideoSDK sends callbacks to the client app whenever a participant's video, audio, or screen share stream is enabled or disabled.
-
-```kotlin
- val participantEventListener: ParticipantEventListener = object : ParticipantEventListener() {
-       override fun onStreamEnabled(stream: RTCStream) {
-          // This event will be triggered whenever a participant's video, audio or screen share stream is enabled.
-          // It is also called right away, for the streams the participant already has, when you add the listener.
-       }
-
-       override fun onStreamDisabled(stream: RTCStream) {
-          // This event will be triggered whenever a participant's video, audio or screen share stream is disabled.
-       }
-   }
-
-```
-
-If you want to learn more about, read the complete documentation of [Android VideoSDK](https://docs.videosdk.live/android/guide/video-and-audio-calling-api-sdk/getting-started)
-
-<br/>
-
-## HLS Player
-
-- Here, we're using `ExoPlayer` to show the viewer interactive live streaming. [Click here](https://github.com/google/ExoPlayer) to know more about `ExoPlayer`.
 
 <br/>
 

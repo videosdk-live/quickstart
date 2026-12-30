@@ -3,19 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:videosdk/videosdk.dart';
 
 class SettingDialog extends StatelessWidget {
-  final Room room;
-  const SettingDialog({super.key, required this.room});
+  const SettingDialog({super.key});
 
-  // Publishes the text on the topic, then closes the dialog.
-  Future<void> publish(BuildContext context, String topic,
+  // Sends the text on the tag, then closes the dialog.
+  Future<void> publish(BuildContext context, String tag,
       TextEditingController controller) async {
     try {
-      await room.pubSub
-          .publish(topic, controller.text, const PubSubPublishOptions());
+      await VideoSDK.me.send(controller.text, tag);
       controller.clear();
       if (context.mounted) Navigator.pop(context);
-    } on VideoSDKError catch (error) {
-      log("Could not publish on $topic: ${error.code} ${error.name}");
+    } on VideoSDKException catch (error) {
+      log("Could not publish on $tag: ${error.code}");
     }
   }
 

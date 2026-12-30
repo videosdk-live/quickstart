@@ -51,7 +51,7 @@ kotlin {
 dependencies {
     // VideoSDK
     implementation(libs.rtc.android.sdk)
-    // Used once, to create a meeting id through the VideoSDK REST API
+    // Used once, to create a room id through the VideoSDK REST API
     implementation(libs.okhttp)
 
     // HLS playback for the viewer

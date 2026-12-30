@@ -11,9 +11,9 @@ import org.json.JSONObject
 class MainApplication : Application() {
 
     // Generate tokens at https://app.videosdk.live/api-keys and paste them here.
-    // Grant: canPublish, canSubscribe, canToggleHls. Also creates meetings.
+    // Grant: canJoinDirectly, canPublish, canSubscribe, canToggleHls. Also creates rooms.
     val hostToken = "YOUR_TOKEN"
-    // Grant: canSubscribe.
+    // Grant: canJoinDirectly, canSubscribe.
     val audienceToken = "YOUR_TOKEN"
 
     override fun onCreate() {

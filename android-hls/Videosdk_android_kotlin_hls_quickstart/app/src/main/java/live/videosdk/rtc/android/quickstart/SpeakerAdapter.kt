@@ -4,76 +4,21 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
-import live.videosdk.rtc.android.MediaType
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.PinType
-import live.videosdk.rtc.android.RTCStream
-import live.videosdk.rtc.android.Room
-import live.videosdk.rtc.android.VideoView
-import live.videosdk.rtc.android.lib.LeaveReason
-import live.videosdk.rtc.android.lib.Mode
-import live.videosdk.rtc.android.lib.VideoSDKException
-import live.videosdk.rtc.android.listeners.ParticipantEventListener
-import live.videosdk.rtc.android.listeners.RoomEventListener
-import videosdk.org.webrtc.VideoTrack
+import kotlinx.coroutines.withContext
+import live.videosdk.client.Participant
+import live.videosdk.client.VideoSDKException
+import live.videosdk.client.VideoSDKVideoView
 
-class SpeakerAdapter(private val room: Room, private val scope: CoroutineScope) :
-    RecyclerView.Adapter<SpeakerAdapter.PeerViewHolder?>() {
-    private var participantList: MutableList<Participant> = ArrayList()
-
-    init {
-        updateParticipantList()
-
-        // adding Room Event listener to get the participant join/leave event in the meeting.
-        room.addEventListener(object : RoomEventListener() {
-            override fun onParticipantJoined(participant: Participant) {
-                // check participant join as Host/Speaker or not
-                if (participant.mode == Mode.SEND_AND_RECV) {
-                    // pin the participant
-                    pin(participant)
-                    // add participant in participantList
-                    participantList.add(participant)
-                }
-                notifyDataSetChanged()
-            }
-
-            override fun onParticipantLeft(participant: Participant, reason: LeaveReason) {
-                val pos = participantList.indexOfFirst { it.id == participant.id }
-                if (pos >= 0) {
-                    // remove participant from participantList
-                    participantList.removeAt(pos)
-                    notifyItemRemoved(pos)
-                }
-            }
-        })
-    }
-
-    private fun updateParticipantList() {
-        // adding the local participant(You) to the list
-        participantList.add(room.localParticipant)
-
-        // adding participants who join as Host/Speaker
-        for (participant in room.participants.values) {
-            if (participant.mode == Mode.SEND_AND_RECV) {
-                pin(participant)
-                participantList.add(participant)
-            }
-        }
-    }
-
-    // pin() is a suspend function that throws VideoSDKException
-    private fun pin(participant: Participant) {
-        scope.launch {
-            try {
-                participant.pin(PinType.SHARE_AND_CAM)
-            } catch (e: VideoSDKException) {
-                // the participant left, or the room is reconnecting
-            }
-        }
-    }
+class SpeakerAdapter(private val scope: CoroutineScope) :
+    ListAdapter<Participant, SpeakerAdapter.PeerViewHolder>(ById) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PeerViewHolder {
         return PeerViewHolder(
@@ -82,41 +27,64 @@ class SpeakerAdapter(private val room: Room, private val scope: CoroutineScope) 
     }
 
     override fun onBindViewHolder(holder: PeerViewHolder, position: Int) {
-        val participant = participantList[position]
-        holder.tvName.text = participant.displayName
+        val participant = getItem(position)
+        if (holder.participantId == participant.id) return
+        holder.release()
+        holder.participantId = participant.id
 
-        // add Listener to the participant which will update start or stop the video stream of that participant.
-        // addEventListener also calls onStreamEnabled right away for the streams the participant already has.
-        participant.addEventListener(object : ParticipantEventListener() {
-            override fun onStreamEnabled(stream: RTCStream) {
-                if (stream.kind == MediaType.VIDEO) {
-                    holder.participantView.visibility = View.VISIBLE
-                    val videoTrack = stream.track as VideoTrack
-                    holder.participantView.addTrack(videoTrack)
+        // the tile follows the participant's name and camera
+        holder.job = scope.launch {
+            // pinned people are the ones the live stream layout shows
+            launch {
+                try {
+                    participant.pin()
+                } catch (e: VideoSDKException) {
+                    // the participant left, or your token may not pin
                 }
             }
-
-            override fun onStreamDisabled(stream: RTCStream) {
-                if (stream.kind == MediaType.VIDEO) {
-                    holder.participantView.removeTrack()
-                    holder.participantView.visibility = View.GONE
+            launch { participant.name.collect { holder.tvName.text = it } }
+            launch {
+                participant.cameras.collect { cameras ->
+                    holder.participantView.visibility =
+                        if (cameras.any { it.on }) View.VISIBLE else View.GONE
                 }
             }
-        })
+            // attached once: the SDK shows the camera whenever it is on
+            try {
+                participant.attach(holder.participantView)
+                awaitCancellation()
+            } catch (e: VideoSDKException) {
+                // the participant left while attaching
+            } finally {
+                withContext(NonCancellable) { participant.detach(holder.participantView) }
+            }
+        }
     }
 
-    override fun getItemCount(): Int {
-        return participantList.size
+    override fun onViewRecycled(holder: PeerViewHolder) {
+        holder.release()
+        super.onViewRecycled(holder)
     }
 
     class PeerViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        // 'VideoView' to show Video Stream
-        var participantView: VideoView
-        var tvName: TextView
+        // 'VideoSDKVideoView' to show the video
+        val participantView: VideoSDKVideoView = view.findViewById(R.id.participantView)
+        val tvName: TextView = view.findViewById(R.id.tvName)
+        var participantId: String? = null
+        var job: Job? = null
 
-        init {
-            tvName = view.findViewById(R.id.tvName)
-            participantView = view.findViewById(R.id.participantView)
+        // stops following the participant this tile was showing
+        fun release() {
+            job?.cancel()
+            job = null
+            participantId = null
         }
+    }
+
+    // two entries are the same tile when they have the same participant id
+    private object ById : DiffUtil.ItemCallback<Participant>() {
+        override fun areItemsTheSame(oldItem: Participant, newItem: Participant) = oldItem.id == newItem.id
+
+        override fun areContentsTheSame(oldItem: Participant, newItem: Participant) = oldItem.id == newItem.id
     }
 }

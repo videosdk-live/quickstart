@@ -44,12 +44,12 @@ kotlin {
 }
 
 dependencies {
-    implementation ("live.videosdk:rtc-android-sdk:4.0.0-beta.2-SNAPSHOT")
+    implementation ("live.videosdk:rtc-android-sdk:4.0.0-beta.3-SNAPSHOT")
     // The SDK requires core library desugaring
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // viewModel() inside composables
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation ("com.nabinbhandari.android:permissions:3.8")
+    // Used once, to create a stream id through the VideoSDK REST API
     implementation ("com.amitshekhar.android:android-networking:1.0.2")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

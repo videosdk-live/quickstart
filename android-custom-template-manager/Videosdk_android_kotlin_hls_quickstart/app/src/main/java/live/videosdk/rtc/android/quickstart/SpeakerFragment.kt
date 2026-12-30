@@ -1,9 +1,6 @@
 package live.videosdk.rtc.android.quickstart
 
-import android.app.Activity
 import android.app.Dialog
-import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -21,13 +18,12 @@ import com.androidnetworking.error.ANError
 import com.androidnetworking.interfaces.JSONObjectRequestListener
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.launch
-import live.videosdk.rtc.android.Room
-import live.videosdk.rtc.android.lib.HLSState
-import live.videosdk.rtc.android.lib.LeaveReason
-import live.videosdk.rtc.android.lib.VideoSDKException
-import live.videosdk.rtc.android.listeners.RoomEventListener
-import live.videosdk.rtc.android.model.HLSUrl
-import live.videosdk.rtc.android.model.PubSubPublishOptions
+import live.videosdk.client.Participant
+import live.videosdk.client.Room
+import live.videosdk.client.SendOptions
+import live.videosdk.client.ServiceState
+import live.videosdk.client.VideoSDK
+import live.videosdk.client.VideoSDKException
 import org.json.JSONObject
 
 class SpeakerFragment : Fragment() {
@@ -39,23 +35,23 @@ class SpeakerFragment : Fragment() {
     private var btnSetting: Button? = null
     private var tvMeetingId: TextView? = null
     private var tvHlsState: TextView? = null
+    private var room: Room? = null
     private var token: String? = null
-    override fun onAttach(context: Context) {
-        super.onAttach(context)
-        mContext = context
-        if (context is Activity) {
-            mActivity = context
-            room = (mActivity as MeetingActivity?)!!.room
-            token = (mActivity as MeetingActivity?)!!.token
-        }
-    }
+    private val me = VideoSDK.me
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? {
+    ): View {
         // Inflate the layout for this fragment
-        val view = inflater.inflate(R.layout.fragment_speaker, container, false)
+        return inflater.inflate(R.layout.fragment_speaker, container, false)
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val meeting = requireActivity() as MeetingActivity
+        room = meeting.room
+        token = meeting.token
         btnMic = view.findViewById(R.id.btnMic)
         btnWebcam = view.findViewById(R.id.btnWebcam)
         btnHls = view.findViewById(R.id.btnHLS)
@@ -63,27 +59,35 @@ class SpeakerFragment : Fragment() {
         btnSetting = view.findViewById(R.id.btnSetting)
         tvMeetingId = view.findViewById(R.id.tvMeetingId)
         tvHlsState = view.findViewById(R.id.tvHlsState)
-        if (room != null) {
-            tvMeetingId!!.text = "Meeting Id : " + room!!.id
-            setActionListeners()
-            // add Listener to the room
-            room!!.addEventListener(roomEventListener)
-            // the stream may already be running: its state arrived before this fragment existed
-            showHlsState(room!!.hlsState)
-            // set speakerAdapter
-            val rvParticipants = view.findViewById<RecyclerView>(R.id.rvParticipants)
-            rvParticipants.layoutManager =
-                GridLayoutManager(mContext, 2)
-            rvParticipants.adapter = SpeakerAdapter(room!!, lifecycleScope)
-        }
+        val room = room ?: return
 
+        tvMeetingId!!.text = "Meeting Id : " + room.id
+        setActionListeners()
         btnSetting!!.setOnClickListener { showSettingDialog() }
 
-        return view
+        // set speakerAdapter
+        val adapter = SpeakerAdapter(viewLifecycleOwner.lifecycleScope)
+        val rvParticipants = view.findViewById<RecyclerView>(R.id.rvParticipants)
+        rvParticipants.layoutManager = GridLayoutManager(requireContext(), 2)
+        rvParticipants.adapter = adapter
+        // you first, then everyone else who can publish
+        viewLifecycleOwner.lifecycleScope.launch {
+            room.participants.collect { others -> adapter.submitList(listOf<Participant>(me) + others) }
+        }
+        // the HLS state, also when the stream was already running before you joined
+        viewLifecycleOwner.lifecycleScope.launch {
+            room.hls.collect { showHlsState(it) }
+        }
+    }
+
+    private fun showHlsState(state: ServiceState?) {
+        tvHlsState!!.text = "Current HLS State : ${state?.javaClass?.simpleName ?: "-"}"
+        hlsEnabled = state is ServiceState.Starting || state is ServiceState.Live
+        btnHls!!.text = if (hlsEnabled) "Stop HLS" else "Start HLS"
     }
 
     private fun showSettingDialog() {
-        val dialog = Dialog(mContext!!)
+        val dialog = Dialog(requireContext())
         dialog.setContentView(R.layout.setting_dialog_layout)
         dialog.window!!.setLayout(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -115,95 +119,43 @@ class SpeakerFragment : Fragment() {
         dialog.window!!.setBackgroundDrawableResource(R.color.dark_grey)
     }
 
-    // publish() is a suspend function that throws VideoSDKException
+    // send() is a suspend function that throws VideoSDKException
     private fun publish(topic: String, message: String, doneText: String) {
-        val room = room ?: return
-        lifecycleScope.launch {
+        if (room == null) return
+        viewLifecycleOwner.lifecycleScope.launch {
             try {
-                room.pubSub.publish(topic, message, PubSubPublishOptions(persist = true))
-                Toast.makeText(mContext, doneText, Toast.LENGTH_SHORT).show()
+                me.send(message, topic, SendOptions(persist = true))
+                Toast.makeText(context, doneText, Toast.LENGTH_SHORT).show()
             } catch (e: VideoSDKException) {
-                Toast.makeText(mContext, "${e.code} ${e.name}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "${e.code}", Toast.LENGTH_SHORT).show()
             }
-        }
-    }
-
-    private val roomEventListener: RoomEventListener = object : RoomEventListener() {
-        override fun onRoomLeft(reason: LeaveReason) {
-            if (isAdded) {
-                val intents = Intent(mContext, JoinActivity::class.java)
-                intents.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-                            or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                )
-                startActivity(intents)
-                mActivity!!.finish()
-            }
-        }
-
-        override fun onHlsStateChanged(state: HLSState, hlsUrl: HLSUrl?) {
-            showHlsState(state)
-        }
-    }
-
-    private fun showHlsState(state: HLSState) {
-        tvHlsState!!.text = "Current HLS State : $state"
-        if (state == HLSState.HLS_STARTED || state == HLSState.HLS_PLAYABLE) {
-            hlsEnabled = true
-            btnHls!!.text = "Stop HLS"
-        }
-        if (state == HLSState.HLS_STOPPED) {
-            hlsEnabled = false
-            btnHls!!.text = "Start HLS"
         }
     }
 
     private fun setActionListeners() {
         btnMic!!.setOnClickListener {
-            val room = room ?: return@setOnClickListener
-            lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch {
                 try {
-                    if (room.isMicEnabled) {
-                        room.muteMic()
-                        Toast.makeText(mContext, "Mic Muted", Toast.LENGTH_SHORT).show()
-                    } else {
-                        room.unmuteMic()
-                        Toast.makeText(
-                            mContext,
-                            "Mic Enabled",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    val on = me.microphones.value.any { it.on }
+                    me.setMic(on = !on)
+                    Toast.makeText(context, if (on) "Mic Muted" else "Mic Enabled", Toast.LENGTH_SHORT).show()
                 } catch (e: VideoSDKException) {
-                    Toast.makeText(mContext, "${e.code} ${e.name}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "${e.code}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
         btnWebcam!!.setOnClickListener {
-            val room = room ?: return@setOnClickListener
-            lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch {
                 try {
-                    if (room.isCamEnabled) {
-                        room.disableCam()
-                        Toast.makeText(
-                            mContext,
-                            "Webcam Disabled",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        room.enableCam()
-                        Toast.makeText(
-                            mContext,
-                            "Webcam Enabled",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    val on = me.cameras.value.any { it.on }
+                    me.setCamera(on = !on)
+                    Toast.makeText(context, if (on) "Webcam Disabled" else "Webcam Enabled", Toast.LENGTH_SHORT).show()
                 } catch (e: VideoSDKException) {
-                    Toast.makeText(mContext, "${e.code} ${e.name}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "${e.code}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
-        btnLeave!!.setOnClickListener { (mActivity as MeetingActivity?)?.leaveRoom() }
+        btnLeave!!.setOnClickListener { (activity as MeetingActivity?)?.leaveRoom() }
         btnHls!!.setOnClickListener {
             val room = room ?: return@setOnClickListener
             if (!hlsEnabled) {
@@ -241,38 +193,21 @@ class SpeakerFragment : Fragment() {
                         override fun onError(anError: ANError) {
                             anError.printStackTrace()
                             Toast.makeText(
-                                mContext,
+                                context,
                                 anError.message,
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
                     })
             } else {
-                lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch {
                     try {
-                        room.stopHLS()
+                        room.stopHls()
                     } catch (e: VideoSDKException) {
-                        Toast.makeText(mContext, "${e.code} ${e.name}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "${e.code}", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
-
-    }
-
-    override fun onDestroy() {
-        mContext = null
-        mActivity = null
-        if (room != null) {
-            room!!.removeAllEventListeners()
-            room = null
-        }
-        super.onDestroy()
-    }
-
-    companion object {
-        private var mActivity: Activity? = null
-        private var mContext: Context? = null
-        private var room: Room? = null
     }
 }

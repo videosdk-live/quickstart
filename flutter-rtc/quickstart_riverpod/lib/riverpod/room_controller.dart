@@ -1,166 +1,163 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamSubscription, unawaited;
 import 'dart:developer';
 import 'package:flutter/material.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:videosdk/videosdk.dart';
 import 'room_view_state.dart';
 
-// Generated file for Riverpod using build_runner
-part 'room_controller.g.dart';
+// One controller per room screen, disposed with it
+final roomControllerProvider = NotifierProvider.autoDispose
+    .family<
+      RoomController,
+      RoomViewState,
+      (String token, String roomId, BuildContext context)
+    >(RoomController.new);
 
-// Define a Riverpod provider using @riverpod annotation and code generation
-@riverpod
-class RoomController extends _$RoomController {
-  // Room instance from VideoSDK
-  late Room _room;
+class RoomController extends Notifier<RoomViewState> {
+  RoomController(this.args);
+
+  final (String token, String roomId, BuildContext context) args;
+
+  // You, from app start: your camera, mic and joining are on VideoSDK.me
+  final LocalParticipant _me = VideoSDK.me;
+  // Every LiveValue this controller is watching
+  final Set<Listenable> _watched = {};
+  StreamSubscription<RoomLeftEvent>? _roomLeft;
+  Room? _room;
+  bool _left = false;
 
   @override
-  RoomViewState build((String token, String roomId, BuildContext context) args) {
-    final token = args.$1;
-    final roomId = args.$2;
-    final context = args.$3;
-
-    // create room
-    _room = VideoSDK.createRoom(
-      roomId: roomId,
-      token: token,
-      participantName: "John Doe",
-      micEnabled: true,
-      camEnabled: true,
-      defaultCamera: FacingMode.FRONT, // camera used when the room starts
-    );
-
-    // Set room and add listeners
-    _setRoomListeners(context);
-
-    // Join room
-    unawaited(_joinRoom());
-
+  RoomViewState build() {
+    ref.onDispose(() {
+      for (final value in _watched) {
+        value.removeListener(_update);
+      }
+      unawaited(_roomLeft?.cancel());
+      if (!_left) unawaited(leaveRoom());
+    });
+    unawaited(_start(args.$1, args.$2, args.$3));
     return const RoomViewState();
   }
 
-  Future<void> _joinRoom() async {
-    // On Android, the SDK does not ask for camera and microphone permission.
+  Future<void> _start(String token, String roomId, BuildContext context) async {
+    _watch(_me.microphones);
+    _watch(_me.cameras);
+    await _turnOnCameraAndMic();
+    // Left while the camera and mic were starting: turn them off, don't join
+    if (_left) return leaveRoom();
+    _update();
+    if (context.mounted) await _joinRoom(token, roomId, context);
+  }
+
+  Future<void> _turnOnCameraAndMic() async {
+    // Ask for the camera, mic and other permissions a call uses
     await VideoSDK.requestPermissions();
+
+    // Each has its own try, so a failure never blocks the join
     try {
-      await _room.join();
-    } on VideoSDKError catch (error) {
-      log("Could not join the room: ${error.code} ${error.name}");
+      await _me.setCamera(true);
+    } on VideoSDKException catch (error) {
+      log("Could not turn on the camera: ${error.code}");
+    }
+    try {
+      await _me.setMic(true);
+    } on VideoSDKException catch (error) {
+      log("Could not turn on the mic: ${error.code}");
     }
   }
 
-  // Handles room and participant lifecycle events
-  void _setRoomListeners(BuildContext context) {
-    // Triggered when the local participant successfully joins the room.
-    _room.on(Events.roomJoined, () {
-      final updated = Map<String, Participant>.from(state.participants);
-      updated[_room.localParticipant.id] = _room.localParticipant;
-      _initParticipantStreams(_room.localParticipant);
-      state = state.copyWith(participants: updated);
-    });
-
-    // Triggered when a remote participant joins the room.
-    _room.on(Events.participantJoined, (Participant participant) {
-      final updated = Map<String, Participant>.from(state.participants);
-      updated[participant.id] = participant;
-      _initParticipantStreams(participant);
-      state = state.copyWith(participants: updated);
-    });
-
-    // Triggered when a remote participant left the room.
-    _room.on(Events.participantLeft, (Participant participant, LeaveReason reason) {
-      final updated = Map<String, Participant>.from(state.participants);
-      final updatedStreams = Map<String, RTCStream?>.from(
-        state.participantVideoStreams,
+  Future<void> _joinRoom(
+    String token,
+    String roomId,
+    BuildContext context,
+  ) async {
+    final Room room;
+    try {
+      await _me.setName("John Doe");
+      room = await _me.join(
+        roomId,
+        token,
+        // Receive everyone's audio and video without subscribing to each
+        options: const RoomOptions(autoSubscribe: true),
       );
-      updated.remove(participant.id);
-      updatedStreams.remove(participant.id);
-      state = state.copyWith(
-        participants: updated,
-        participantVideoStreams: updatedStreams,
-      );
-    });
+    } on VideoSDKException catch (error) {
+      log("Could not join the room: ${error.code}");
+      if (_left) await leaveRoom();
+      return;
+    }
+    _room = room;
+    // Left while joining: leave right away
+    if (_left) return leaveRoom();
 
-    // Triggered when a participant's video is turned on.
-    // stream.participantId is the id of the participant the stream belongs to.
-    _room.on(Events.streamEnabled, (RTCStream stream) {
-      if (stream.kind == MediaType.VIDEO) {
-        final newStreams = Map<String, RTCStream?>.from(state.participantVideoStreams);
-        newStreams[stream.participantId] = stream;
-        state = state.copyWith(participantVideoStreams: newStreams);
+    // The room ended for you, such as a host removing you
+    _roomLeft = _me.roomLeft.listen((_) {
+      if (context.mounted) {
+        Navigator.popUntil(context, ModalRoute.withName('/'));
       }
     });
-
-    // Triggered when a participant's video is turned off.
-    _room.on(Events.streamDisabled, (RTCStream stream) {
-      if (stream.kind == MediaType.VIDEO) {
-        final newStreams = Map<String, RTCStream?>.from(state.participantVideoStreams);
-        newStreams[stream.participantId] = null;
-        state = state.copyWith(participantVideoStreams: newStreams);
-      }
-    });
-
-    // Triggered when the local participant successfully leave the room.
-    _room.on(Events.roomLeft, () {
-      state = state.copyWith(participants: {}, participantVideoStreams: {});
-      Navigator.popUntil(context, ModalRoute.withName('/'));
-    });
+    // room.participants is everyone but you, kept current
+    _watch(room.participants);
+    _update();
   }
 
-  /// Picks up the video stream a participant already has
-  void _initParticipantStreams(Participant participant) {
-    final updatedStreams = Map<String, RTCStream?>.from(state.participantVideoStreams);
+  // Calls _update on every change of a LiveValue, such as who is in the room
+  void _watch(Listenable value) {
+    if (_watched.add(value)) value.addListener(_update);
+  }
 
-    // Initialize video stream
-    participant.streams.forEach((key, RTCStream stream) {
-      if (stream.kind == MediaType.VIDEO) {
-        updatedStreams[participant.id] = stream;
-      }
-    });
-
-    state = state.copyWith(participantVideoStreams: updatedStreams);
+  // Rebuilds the state from what the SDK holds now
+  void _update() {
+    if (!ref.mounted) return;
+    final room = _room;
+    final participants = <Participant>[
+      if (room != null) ...[_me, ...room.participants.value],
+    ];
+    for (final participant in participants) {
+      _watch(participant.cameras);
+    }
+    state = RoomViewState(
+      // Your lists hold every mic and camera on the phone, so look for one that is on
+      isMicOff: !_me.microphones.value.any((mic) => mic.on),
+      isVideoOff: !_me.cameras.value.any((camera) => camera.on),
+      participants: participants,
+      participantsWithVideo: {
+        for (final participant in participants)
+          if (participant.cameras.value.any((camera) => camera.on)) participant,
+      },
+    );
   }
 
   /// Toggles the local participant's mic
   Future<void> toggleMic() async {
     try {
-      if (state.isMicOff) {
-        await _room.unmuteMic();
-      } else {
-        await _room.muteMic();
-      }
-      if (ref.mounted) state = state.copyWith(isMicOff: !state.isMicOff);
-    } on VideoSDKError catch (error) {
-      log("Could not toggle the mic: ${error.code} ${error.name}");
+      await _me.setMic(state.isMicOff);
+    } on VideoSDKException catch (error) {
+      log("Could not toggle the mic: ${error.code}");
     }
   }
 
   /// Toggles the local participant's camera
   Future<void> toggleCam() async {
     try {
-      if (state.isVideoOff) {
-        await _room.enableCam();
-      } else {
-        await _room.disableCam();
-      }
-      if (ref.mounted) state = state.copyWith(isVideoOff: !state.isVideoOff);
-    } on VideoSDKError catch (error) {
-      log("Could not toggle the camera: ${error.code} ${error.name}");
+      await _me.setCamera(state.isVideoOff);
+    } on VideoSDKException catch (error) {
+      log("Could not toggle the camera: ${error.code}");
     }
   }
 
   /// Leaves the current room
+  // leave() also turns off the camera, mic and everything else the call opened.
   Future<void> leaveRoom() async {
+    _left = true;
+    final room = _room;
+    if (room != null) return room.leave();
+    // No room yet: turn off what was turned on. Either can fail while still
+    // joining; the join runs this again once it ends.
     try {
-      await _room.leave();
-    } on VideoSDKError catch (error) {
-      // 3054: the room has already left.
-      if (error.code != 3054) {
-        log("Could not leave the room: ${error.code} ${error.name}");
-      }
-    }
+      await _me.setCamera(false);
+    } on VideoSDKException catch (_) {}
+    try {
+      await _me.setMic(false);
+    } on VideoSDKException catch (_) {}
   }
-
-  /// Room accessor for UI or other logic
-  Room get room => _room;
 }

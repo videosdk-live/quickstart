@@ -52,12 +52,14 @@ class RoomScreen extends ConsumerWidget {
                     ),
                     itemCount: roomState.participants.length,
                     itemBuilder: (context, index) {
-                      final participants = roomState.participants.values.toList();
+                      final participants = roomState.participants;
                       return ParticipantTile(
-                        key: Key(participants[index].id),
+                        // A new object for someone who rejoins gets a new tile
+                        key: ObjectKey(participants[index]),
                         participant: participants[index],
-                        videoStream: roomState
-                            .participantVideoStreams[participants[index].id],
+                        hasVideo: roomState.participantsWithVideo.contains(
+                          participants[index],
+                        ),
                       );
                     },
                   ),
@@ -66,7 +68,8 @@ class RoomScreen extends ConsumerWidget {
               RoomControls(
                 onToggleMicButtonPressed: controller.toggleMic,
                 onToggleCameraButtonPressed: controller.toggleCam,
-                onLeaveButtonPressed: controller.leaveRoom,
+                // maybePop, so a second tap cannot pop the join screen
+                onLeaveButtonPressed: () => Navigator.maybePop(context),
                 isMicOff: roomState.isMicOff,
                 isCamOff: roomState.isVideoOff,
               ),

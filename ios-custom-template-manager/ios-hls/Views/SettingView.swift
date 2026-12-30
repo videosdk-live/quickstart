@@ -9,7 +9,7 @@ import SwiftUI
 import VideoSDKRTC
 
 struct SettingView: View {
-    var meeting: Room? = nil
+    var meeting: (any Room)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var hexInput: String = ""
     @State private var isPublishingColor: Bool = false
@@ -146,7 +146,7 @@ struct SettingView: View {
     private func setBackgroundColor() async {
         colorErrorMessage = nil
         
-        guard let meeting = meeting else {
+        guard meeting != nil else {
             colorErrorMessage = "Meeting not available."
             return
         }
@@ -159,10 +159,10 @@ struct SettingView: View {
         defer { isPublishingColor = false }
         
         do {
-            try await meeting.pubSub.publish(topic: "CHANGE_BACKGROUND", message: hex)
+            _ = try await VideoSDK.me.send(hex, tag: "CHANGE_BACKGROUND")
         } catch {
             await MainActor.run {
-                colorErrorMessage = "Failed to publish color: \(error.localizedDescription)"
+                colorErrorMessage = "Failed to publish color: \(error.code.rawValue)"
             }
         }
     }
@@ -170,7 +170,7 @@ struct SettingView: View {
     private func notifyViewers() async {
         messageErrorMessage = nil
         
-        guard let meeting = meeting else {
+        guard meeting != nil else {
             messageErrorMessage = "Meeting not available."
             return
         }
@@ -184,13 +184,13 @@ struct SettingView: View {
         defer { isPublishingMessage = false }
         
         do {
-            try await meeting.pubSub.publish(topic: "VIEWER_MESSAGE", message: message)
+            _ = try await VideoSDK.me.send(message, tag: "VIEWER_MESSAGE")
             await MainActor.run {
                 viewerMessage = ""
             }
         } catch {
             await MainActor.run {
-                messageErrorMessage = "Failed to notify viewers: \(error.localizedDescription)"
+                messageErrorMessage = "Failed to notify viewers: \(error.code.rawValue)"
             }
         }
     }

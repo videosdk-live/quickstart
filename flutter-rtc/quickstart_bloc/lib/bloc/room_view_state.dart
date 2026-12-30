@@ -4,31 +4,16 @@ part of 'room_cubit.dart';
 class RoomViewState extends Equatable {
   final bool isMicOff;
   final bool isVideoOff;
-  final Map<String, Participant> participants;
-  final Map<String, RTCStream?> participantVideoStreams;
+  final List<Participant> participants;
+  final Set<Participant> participantsWithVideo;
 
   /// Creates a new immutable RoomViewState instance
   const RoomViewState({
-    required this.isMicOff,
-    required this.isVideoOff,
-    required this.participants,
-    required this.participantVideoStreams,
+    this.isMicOff = true,
+    this.isVideoOff = true,
+    this.participants = const [],
+    this.participantsWithVideo = const {},
   });
-
-  /// Creates a copy of the current state with updated values
-  RoomViewState copyWith({
-    bool? isMicOff,
-    bool? isVideoOff,
-    Map<String, Participant>? participants,
-    Map<String, RTCStream?>? participantVideoStreams,
-  }) {
-    return RoomViewState(
-      isMicOff: isMicOff ?? this.isMicOff,
-      isVideoOff: isVideoOff ?? this.isVideoOff,
-      participants: participants ?? this.participants,
-      participantVideoStreams: participantVideoStreams ?? this.participantVideoStreams,
-    );
-  }
 
   /// Used by Equatable to compare state instances efficiently
   @override
@@ -36,6 +21,6 @@ class RoomViewState extends Equatable {
     isMicOff,
     isVideoOff,
     participants,
-    participantVideoStreams,
+    participantsWithVideo,
   ];
 }

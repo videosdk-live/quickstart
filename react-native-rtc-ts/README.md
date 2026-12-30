@@ -18,8 +18,8 @@ At Video SDK, we’re building tools to help companies create world-class collab
 
 ### Prerequisites
 
-- Node.js v12+
-- NPM v6+ (comes installed with newer Node versions)
+- Node.js 22.11 or later
+- NPM (comes installed with Node)
 - Android Studio or Xcode installed
 - Valid [Video SDK Account](https://app.videosdk.live/signup)
 
@@ -34,9 +34,9 @@ git clone https://github.com/videosdk-live/quickstart.git
 cd quickstart/react-native-rtc-ts
 ```
 
-### Step 2: Update the `api.js` file.
+### Step 2: Update the `api.tsx` file.
 
-Update the `api.js` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Update the `api.tsx` file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
 
 ### Step 3: Install the dependecies
 
@@ -71,13 +71,10 @@ npm run ios
 
 ## Key Concepts
 
-- `Meeting` - A Meeting represents Real time audio and video communication.
-
-  **`Note : Don't confuse with Room and Meeting keyword, both are same thing 😃`**
-
-- `Sessions` - A particular duration you spend in a given meeting is a referred as session, you can have multiple session of a particular meetingId.
-- `Participant` - Participant represents someone who is attending the meeting's session, `local partcipant` represents self (You), for this self, other participants are `remote participants`.
-- `Stream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
+- `Room` - A Room represents Real time audio and video communication.
+- `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
+- `Participant` - Participant represents someone who is attending the room's session, `me` (from `useMe`) represents self (You), for this self, other participants are `remote participants`.
+- `Media` - A participant's `cameras` and `microphones`, one entry per device, each with `on` (is it on?) and `state` (such as `"live"` or `"muted"`). `VideoView` shows a participant's camera.
 
 <br/>
 
@@ -102,19 +99,29 @@ Token is used to create and validate a meeting using API and also initialise a m
 
 <br/>
 
-## [Initialize a Meeting](https://docs.videosdk.live/react-native/api/sdk-reference/meeting-provider)
+## [Initialize a Room](https://docs.videosdk.live/react-native/api/sdk-reference/meeting-provider)
 
-- You can initialize the meeting using `RoomProvider` (called `MeetingProvider` before 2.0.0). It simplifies configuration of the meeting by wrapping up core logic with `react-context`.
+- You can initialize the room using `RoomProvider`. It simplifies configuration of the room by wrapping up core logic with `react-context`. `autoSubscribe` receives everyone's audio and video.
 
 ```js
 <RoomProvider
-  config={{
-    roomId: 'meeting-id',
-    micEnabled: true,
-    camEnabled: true,
-    participantName: 'Participant Name',
-  }}
-  token={'token'}></RoomProvider>
+  roomId={"room-id"}
+  token={"token"}
+  name={"Participant Name"}
+  micEnabled
+  cameraEnabled
+  roomOptions={{ autoSubscribe: true }}
+></RoomProvider>
+```
+
+- Inside it, `join()` from `useRoom` joins the room; it rejects with a `VideoSDKError` if the room cannot be joined.
+
+```js
+const { join } = useRoom();
+
+const onPress = async () => {
+  await join();
+};
 ```
 
 <br/>
@@ -122,11 +129,14 @@ Token is used to create and validate a meeting using API and also initialise a m
 ## [Enable/Disable Local Webcam](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/handling-media/on-off-camera)
 
 ```js
-const {toggleCam} = useRoom();
+const { cameras, setCamera } = useMe();
 
-const onPress = () => {
-  // Enable/Disable Webcam in Meeting
-  toggleCam();
+const onPress = async () => {
+  try {
+    await setCamera(!cameras.some((camera) => camera.on));
+  } catch (error) {
+    console.error(error.code);
+  }
 };
 ```
 
@@ -135,50 +145,54 @@ const onPress = () => {
 ## [Mute/Unmute Local Audio](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/handling-media/mute-unmute-mic)
 
 ```js
-const {toggleMic} = useRoom();
+const { microphones, setMic } = useMe();
 
-const onPress = () => {
-  // Enable/Disable Mic in Meeting
-  toggleMic();
+const onPress = async () => {
+  try {
+    await setMic(!microphones.some((microphone) => microphone.on));
+  } catch (error) {
+    console.error(error.code);
+  }
 };
 ```
 
 <br/>
 
-## [Leave or End Meeting](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
+## [Leave or End Room](https://docs.videosdk.live/react-native/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-room)
 
 ```js
-const {leave, end} = useRoom();
+const { leave, end } = useRoom();
 
 const onPress = () => {
-  // Leave Meeting
+  // Leave Room; this also turns off your camera, mic and everything else the call opened
   leave();
+};
 
-  //End Meeting
+const onPressEnd = () => {
+  //End Room for everyone, instead of leaving
   end();
 };
 ```
 
 <br/>
 
-## [Meeting Event callbacks](https://docs.videosdk.live/react-native/api/sdk-reference/use-meeting/events)
+## [Room State](https://docs.videosdk.live/react-native/api/sdk-reference/use-meeting/events)
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the meeting after a user joins.
+The hooks re-render your component whenever the room changes, so read the state instead of listening for events. `room` is `null` until you join and again after you leave, and `participants` holds everyone else in the room.
 
 ```js
-function onRoomJoined() {
-  // This event will be emitted when a localParticipant(you) successfully joined the meeting.
-  console.log('onRoomJoined');
-}
-function onRoomLeft() {
-  // This event will be emitted when a localParticipant(you) left the meeting.
-  console.log('onRoomLeft');
+function onRoomLeft({ reason }) {
+  // Runs once when you leave the room, with why, such as "remove-peer" when a host removed you.
+  console.log("onRoomLeft", reason);
 }
 
-const {roomId, room, localParticipant} = useRoom({
-  onRoomJoined,
-  onRoomLeft,
-});
+useMe({ onRoomLeft });
+const { id, room, participants } = useRoom();
+
+useEffect(() => {
+  // You have joined the room once room is set.
+  if (room) console.log("joined", id);
+}, [room]);
 ```
 
 <br/>

@@ -49,7 +49,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   padding: const EdgeInsets.all(8.0),
                   child: BlocBuilder<RoomCubit, RoomViewState>(
                     builder: (context, state) {
-                      final participants = state.participants.values.toList();
+                      final participants = state.participants;
                       return GridView.builder(
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
@@ -60,7 +60,8 @@ class _RoomScreenState extends State<RoomScreen> {
                             ),
                         itemBuilder: (context, index) {
                           return ParticipantTile(
-                            key: Key(participants[index].id),
+                            // A new object for someone who rejoins gets a new tile
+                            key: ObjectKey(participants[index]),
                             participant: participants[index],
                           );
                         },
@@ -79,9 +80,8 @@ class _RoomScreenState extends State<RoomScreen> {
                     onToggleCameraButtonPressed: () {
                       unawaited(context.read<RoomCubit>().toggleCam());
                     },
-                    onLeaveButtonPressed: () {
-                      unawaited(context.read<RoomCubit>().leaveRoom());
-                    },
+                    // maybePop, so a second tap cannot pop the join screen
+                    onLeaveButtonPressed: () => Navigator.maybePop(context),
                     isMicOff: state.isMicOff,
                     isCamOff: state.isVideoOff,
                   );

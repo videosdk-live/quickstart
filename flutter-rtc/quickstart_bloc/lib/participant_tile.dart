@@ -11,19 +11,21 @@ class ParticipantTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<RoomCubit, RoomViewState>(
       builder: (context, state) {
-        final videoStream = state.participantVideoStreams[participant.id];
-
         return Padding(
           padding: const EdgeInsets.all(8.0),
-          child: videoStream != null
-            ? RTCVideoView(
-                videoStream.renderer as RTCVideoRenderer,
-                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-              )
-            : Container(
-                color: Colors.grey.shade800,
-                child: const Center(child: Icon(Icons.person, size: 100)),
-              ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Built once and stays attached while the camera goes off and on
+              VideoView(participant: participant),
+              // Covers the video while their camera is off
+              if (!state.participantsWithVideo.contains(participant))
+                Container(
+                  color: Colors.grey.shade800,
+                  child: const Center(child: Icon(Icons.person, size: 100)),
+                ),
+            ],
+          ),
         );
       },
     );

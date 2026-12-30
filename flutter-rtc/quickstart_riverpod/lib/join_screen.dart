@@ -10,15 +10,23 @@ class JoinScreen extends ConsumerWidget {
 
   void onCreateButtonPressed(BuildContext context, WidgetRef ref) async {
     // call api to create room and then navigate to RoomScreen with roomId,token
-    final roomId = await createRoomId();
-    if (context.mounted) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => RoomScreen(roomId: roomId, token: token),
-        ),
+    final String roomId;
+    try {
+      roomId = await createRoomId();
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Could not create a room: $error")),
       );
+      return;
     }
+    if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RoomScreen(roomId: roomId, token: token),
+      ),
+    );
   }
 
   void onJoinButtonPressed(BuildContext context, WidgetRef ref) {

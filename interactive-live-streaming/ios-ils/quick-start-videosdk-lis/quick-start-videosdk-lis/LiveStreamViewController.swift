@@ -16,11 +16,13 @@ struct RoomStruct: Codable {
     }
 }
 
+// Step 1: paste your two tokens
 /// The host's token: canPublish and canSubscribe. It also creates the stream.
 let HOST_TOKEN = "YOUR_HOST_TOKEN"
 /// The audience's token: canSubscribe only.
 let AUDIENCE_TOKEN = "YOUR_AUDIENCE_TOKEN"
 
+// Step 2: check whether the host token can publish
 /// Reads `canPublish` from the token's grant before joining; a token that cannot be read is left for `join()` to refuse.
 func tokenAllowsPublishing(_ token: String) -> Bool {
     let parts = token.split(separator: ".")
@@ -54,6 +56,7 @@ class LiveStreamViewController: ObservableObject {
 
     // MARK: - Join
 
+    // Step 3: create a stream
     /// Creates a new stream with the host token, then joins it as the host.
     func createStream(userName: String) {
         Task {
@@ -70,6 +73,7 @@ class LiveStreamViewController: ObservableObject {
     func joinStream(streamId: String, userName: String, token: String) async {
         self.streamID = streamId
         self.userName = userName
+        // Step 4: watch for leaving, then join with the token
         watchRoomLeft()
 
         do {
@@ -88,12 +92,14 @@ class LiveStreamViewController: ObservableObject {
             return
         }
 
+        // Step 5: publish only when the grant allows it
         if canPublish {
             _ = try? await VideoSDK.me.setCamera(on: true)
             _ = try? await VideoSDK.me.setMic(on: true)
         }
     }
 
+    // Step 6: switch between host and audience
     /// Leaves, then rejoins the same stream with the other token: audience if you can publish now, else host.
     func switchRole() async {
         let newToken = canPublish ? AUDIENCE_TOKEN : HOST_TOKEN

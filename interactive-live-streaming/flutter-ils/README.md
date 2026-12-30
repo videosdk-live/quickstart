@@ -4,7 +4,7 @@
 [![Discord](https://img.shields.io/discord/876774498798551130?label=Join%20on%20Discord)](https://discord.com/invite/Gpmj6eCq5u)
 [![Register](https://img.shields.io/badge/Contact-Know%20More-blue)](https://app.videosdk.live/signup)
 
-This sample shows interactive live streaming with the VideoSDK Flutter SDK 6.0.0-beta.1. The token's grant decides your role: a host sends audio and video, the audience only watches. Either side can switch role during the livestream.
+This sample shows interactive live streaming with the VideoSDK Flutter SDK 6.0.0-beta.3. The token's grant decides your role: a host sends audio and video, the audience only watches. Either side can switch role during the livestream.
 
 It follows the [Interactive Live Streaming quick start](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/quick-start-flutter-ils) step by step.
 
@@ -54,7 +54,7 @@ flutter run
 
 This project already contains the setup that the [Flutter SDK](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/flutter-sdk) page describes:
 
-- `pubspec.yaml`: `videosdk: 6.0.0-beta.1`, `permission_handler: ^12.0.1` (version 13 needs Android Gradle Plugin 9), and Swift Package Manager turned on with `flutter: config: enable-swift-package-manager: true`.
+- `pubspec.yaml`: `videosdk: 6.0.0-beta.3`, `permission_handler: ^12.0.1` (version 13 needs Android Gradle Plugin 9), and Swift Package Manager turned on with `flutter: config: enable-swift-package-manager: true`.
 - `android/app/build.gradle.kts`: Java 17, core library desugaring (`desugar_jdk_libs` 2.1.4), `minSdk = 24`, and an `arm64-v8a` ABI filter. `android/gradle.properties` has `disable-abi-filtering=true` so that the filter takes effect.
 - `android/app/proguard-rules.pro`: keeps the SDK's classes in release builds.
 - `ios/Runner/Info.plist`: `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`. The iOS deployment target is 18.0.

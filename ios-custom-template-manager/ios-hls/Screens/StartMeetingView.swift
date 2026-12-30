@@ -7,13 +7,31 @@
 
 import SwiftUI
 
-#warning("Provide either auth-url to start the meeting")
-let AUTH_TOKEN: String = ""
+#warning("Provide a host token and an audience token")
+/// Grant: canPublish, canSubscribe, canToggleHLS. Also creates rooms.
+let HOST_TOKEN: String = "YOUR_HOST_TOKEN"
+/// Grant: canSubscribe.
+let AUDIENCE_TOKEN: String = "YOUR_AUDIENCE_TOKEN"
+
+/// Reads `canPublish` from the token's grant before joining; a token that cannot be read is left for `join()` to refuse.
+func tokenAllowsPublishing(_ token: String) -> Bool {
+    let parts = token.split(separator: ".")
+    guard parts.count == 3 else { return true }
+    var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+    guard let data = Data(base64Encoded: payload),
+          let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let grant = claims["grant"] as? [String: Any] else { return true }
+    return grant["canPublish"] as? Bool ?? false
+}
 
 // MARK: - Meeting Role Enum
 enum UserRole: String {
     case host = "Host"
     case viewer = "Viewer"
+
+    /// The role picks the token, and the token's grant decides what the user may do.
+    var token: String { self == .host ? HOST_TOKEN : AUDIENCE_TOKEN }
 }
 
 struct StartMeetingView: View {
@@ -109,7 +127,7 @@ struct StartMeetingView: View {
         
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.addValue(AUTH_TOKEN, forHTTPHeaderField: "Authorization")
+        request.addValue(HOST_TOKEN, forHTTPHeaderField: "Authorization")
         
         do {
             let (data, _) = try await URLSession.shared.data(for: request)

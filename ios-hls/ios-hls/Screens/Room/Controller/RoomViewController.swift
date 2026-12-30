@@ -37,6 +37,7 @@ class RoomViewController: ObservableObject {
         self.roomId = roomId
         self.role = role
 
+        // Step 1: watch for leaving the room
         VideoSDK.me.roomLeft.publisher
             .sink { [weak self] _ in self?.finishLeaving() }
             .store(in: &cancellables)
@@ -49,6 +50,7 @@ class RoomViewController: ObservableObject {
         let me = VideoSDK.me
         let isHost = role == .host
 
+        // Step 2: join with the token of the chosen role
         do {
             try await me.setName(isHost ? "Host" : "Viewer")
             room = try await me.join(
@@ -63,21 +65,26 @@ class RoomViewController: ObservableObject {
         }
         guard let room else { return }
 
+        // Step 3: publish only when the grant allows it
         if room.grant.value.canPublish {
             _ = try? await me.setCamera(on: true)
             _ = try? await me.setMic(on: true)
         }
 
+        // Step 4: watch the fields of the room
+        // Your grant: shows and hides the buttons
         room.grant.publisher
             .sink { [weak self] in self?.grant = $0 }
             .store(in: &cancellables)
 
+        // Others who can publish, after your own tile
         room.participants.publisher
             .sink { [weak self] remotes in
                 self?.participants = [VideoSDK.me] + remotes
             }
             .store(in: &cancellables)
 
+        // The HLS state and its playback URL
         room.hls.publisher
             .sink { [weak self] state in
                 self?.hls = state

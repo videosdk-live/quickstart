@@ -11,166 +11,145 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.Room
-import live.videosdk.rtc.android.VideoSDK
-import live.videosdk.rtc.android.lib.LeaveReason
-import live.videosdk.rtc.android.lib.VideoSDKError
-import live.videosdk.rtc.android.lib.VideoSDKException
-import live.videosdk.rtc.android.listeners.RoomEventListener
+import live.videosdk.client.Participant
+import live.videosdk.client.Room
+import live.videosdk.client.RoomOptions
+import live.videosdk.client.VideoSDK
+import live.videosdk.client.VideoSDKException
 
 class MeetingActivity : AppCompatActivity() {
-    // declare the variables we will be using to handle the meeting
+    // You, and the room once the join returns
+    private val me = VideoSDK.me
     private var room: Room? = null
+    private var leaving = false
     private var rvParticipants: RecyclerView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_meeting)
         val token = intent.getStringExtra("token").orEmpty()
-        val meetingId = intent.getStringExtra("meetingId").orEmpty()
+        val roomId = intent.getStringExtra("meetingId").orEmpty()
         val participantName = "John Doe"
 
-        // 1. Create the Room with the meeting id and token
-        val room = try {
-            VideoSDK.createRoom(
-                roomId = meetingId,
-                token = token,
-                participantName = participantName,
-                micEnabled = true,
-                camEnabled = true,
-            )
-        } catch (e: VideoSDKException) {
-            Toast.makeText(this, "${e.code} ${e.name}: ${e.message}", Toast.LENGTH_LONG).show()
-            finish()
-            return
-        }
-        this.room = room
-
-        // the SDK pauses the camera while this screen is in the background; tie that to this
-        // activity, otherwise JoinActivity stopping turns the camera off during the join
-        VideoSDK.setActivityForLifeCycle(this)
-
-        // 2. Add event listener for listening upcoming events
-        room.addEventListener(roomEventListener)
-
-        (findViewById<View>(R.id.tvMeetingId) as TextView).text = meetingId
+        (findViewById<View>(R.id.tvMeetingId) as TextView).text = roomId
 
         // actions
         setActionListeners()
+        val adapter = ParticipantAdapter(lifecycleScope)
         rvParticipants = findViewById(R.id.rvParticipants)
         rvParticipants!!.layoutManager = GridLayoutManager(this, 2)
-        rvParticipants!!.adapter = ParticipantAdapter(room)
+        rvParticipants!!.adapter = adapter
 
-        // 3. Join the Room
+        // your leave, a host removing you, or the room ending
         lifecycleScope.launch {
-            try {
-                room.join()
+            me.roomLeft.collect {
+                if (it.room === room) {
+                    Log.d("#meeting", "roomLeft: ${it.reason}")
+                    finish()
+                }
+            }
+        }
+        // failures that no call throws, such as a camera or mic that stops
+        lifecycleScope.launch {
+            VideoSDK.errors.collect { event ->
+                Log.e("#meeting", "error: ${event.error.code}: ${event.error.message}")
+                Toast.makeText(this@MeetingActivity, event.error.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // Join the room
+        lifecycleScope.launch {
+            val room = try {
+                me.setName(participantName)
+                me.join(roomId, token, RoomOptions(autoSubscribe = true))
             } catch (e: VideoSDKException) {
-                Toast.makeText(this@MeetingActivity, "Join failed: ${e.code} ${e.name}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MeetingActivity, "Join failed: ${e.code}", Toast.LENGTH_LONG).show()
                 finish()
+                return@launch
+            }
+            this@MeetingActivity.room = room
+
+            // Leave was pressed while joining: leave now that there is a room to leave
+            if (leaving) {
+                room.leave()
+                return@launch
+            }
+            watch(room, adapter)
+
+            // turn on your camera and mic
+            setCamera(true)
+            setMic(true)
+        }
+    }
+
+    // shows who is in the room, you first, and says who joins or leaves
+    private fun watch(room: Room, adapter: ParticipantAdapter) {
+        lifecycleScope.launch {
+            room.participants.collect { others -> adapter.submitList(listOf<Participant>(me) + others) }
+        }
+        lifecycleScope.launch {
+            room.participantJoined.collect {
+                Toast.makeText(this@MeetingActivity, "${it.participant.name.value} joined", Toast.LENGTH_SHORT).show()
+            }
+        }
+        lifecycleScope.launch {
+            room.participantLeft.collect {
+                Toast.makeText(this@MeetingActivity, "${it.participant.name.value} left", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // creating the RoomEventListener
-    private val roomEventListener: RoomEventListener = object : RoomEventListener() {
-        override fun onRoomJoined(switchRoomId: String?) {
-            Log.d("#meeting", "onRoomJoined()")
+    private suspend fun setMic(on: Boolean) {
+        try {
+            me.setMic(on = on)
+        } catch (e: VideoSDKException) {
+            Toast.makeText(this, "Mic failed: ${e.code}", Toast.LENGTH_SHORT).show()
         }
+    }
 
-        override fun onRoomLeft(reason: LeaveReason) {
-            Log.d("#meeting", "onRoomLeft(): ${reason.message}")
-            room = null
-            if (!isDestroyed) finish()
-        }
-
-        override fun onParticipantJoined(participant: Participant) {
-            Toast.makeText(
-                this@MeetingActivity,
-                participant.displayName + " joined",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-
-        override fun onParticipantLeft(participant: Participant, reason: LeaveReason) {
-            Toast.makeText(
-                this@MeetingActivity,
-                participant.displayName + " left",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-
-        // onError can arrive off the main thread
-        override fun onError(error: VideoSDKError) {
-            Log.e("#meeting", "onError(): ${error.code} ${error.name}: ${error.message}")
-            runOnUiThread {
-                Toast.makeText(this@MeetingActivity, error.message, Toast.LENGTH_SHORT).show()
-            }
+    private suspend fun setCamera(on: Boolean) {
+        try {
+            me.setCamera(on = on)
+        } catch (e: VideoSDKException) {
+            Toast.makeText(this, "Camera failed: ${e.code}", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun setActionListeners() {
         // toggle mic
         findViewById<View>(R.id.btnMic).setOnClickListener {
-            val room = room ?: return@setOnClickListener
+            if (room == null || leaving) return@setOnClickListener
             lifecycleScope.launch {
-                try {
-                    if (room.isMicEnabled) {
-                        // this will mute the local participant's mic
-                        room.muteMic()
-                        Toast.makeText(this@MeetingActivity, "Mic Disabled", Toast.LENGTH_SHORT).show()
-                    } else {
-                        // this will unmute the local participant's mic
-                        room.unmuteMic()
-                        Toast.makeText(this@MeetingActivity, "Mic Enabled", Toast.LENGTH_SHORT).show()
-                    }
-                } catch (e: VideoSDKException) {
-                    Log.e("#meeting", "Mic toggle failed: ${e.code} ${e.name}")
-                }
+                val on = me.microphones.value.any { it.on }
+                setMic(!on)
             }
         }
 
         // toggle webcam
         findViewById<View>(R.id.btnWebcam).setOnClickListener {
-            val room = room ?: return@setOnClickListener
+            if (room == null || leaving) return@setOnClickListener
             lifecycleScope.launch {
-                try {
-                    if (room.isCamEnabled) {
-                        // this will disable the local participant webcam
-                        room.disableCam()
-                        Toast.makeText(this@MeetingActivity, "Webcam Disabled", Toast.LENGTH_SHORT).show()
-                    } else {
-                        // this will enable the local participant webcam
-                        room.enableCam()
-                        Toast.makeText(this@MeetingActivity, "Webcam Enabled", Toast.LENGTH_SHORT).show()
-                    }
-                } catch (e: VideoSDKException) {
-                    Log.e("#meeting", "Webcam toggle failed: ${e.code} ${e.name}")
-                }
+                val on = me.cameras.value.any { it.on }
+                setCamera(!on)
             }
         }
 
-        // leave meeting
+        // leave the room
         findViewById<View>(R.id.btnLeave).setOnClickListener { leaveRoom() }
 
-        // the back button leaves the meeting too, so the next join starts clean
+        // the back button leaves the room too, so the next join starts clean
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = leaveRoom()
         })
     }
 
+    // leaves the room; roomLeft then closes this screen
     private fun leaveRoom() {
-        val room = room ?: return finish()
-        lifecycleScope.launch {
-            try {
-                // this will make the local participant leave the meeting
-                room.leave()
-            } catch (e: VideoSDKException) {
-                Log.w("#meeting", "Leave refused: ${e.code} ${e.name}")
-            }
-            finish()
-        }
+        if (leaving) return
+        leaving = true
+        // still joining: the join coroutine leaves as soon as it returns
+        val room = room ?: return
+        lifecycleScope.launch { room.leave() }
     }
 
     override fun onDestroy() {

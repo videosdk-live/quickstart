@@ -6,7 +6,7 @@
 
 At Video SDK, we’re building tools to help companies create world-class collaborative products with capabilities of live audio/videos, compose cloud recordings/rtmp/hls and interaction APIs.
 
-This example livestreams a room over HLS with a [custom template](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/hls/custom-template). The host can change the livestream background and send messages to the viewers. It uses Flutter SDK v5.0.0. If you are upgrading your own app from v4.0.1, follow the [Migration Guide](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/migration-guide).
+This example livestreams a room over HLS with a [custom template](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/hls/custom-template). The host can change the livestream background and send messages to the viewers. It uses Flutter SDK 6.0.0-beta.3.
 
 ## Setup Guide
 
@@ -55,10 +55,11 @@ flutter pub get
 
 ### 3. Update the api_call.dart file
 
-Update the api_call.dart file with your Authentication Token generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys).
+Update the api_call.dart file with your tokens generated from [VideoSDK Dashboard](https://app.videosdk.live/api-keys). The host token needs `canPublish`, `canSubscribe`, `canToggleHls` and `canModerateMedia`, the audience token `canSubscribe` only.
 
 ```js
 String token = "<Generated-from-dashboard>";
+String audienceToken = "<Generated-from-dashboard>";
 ```
 
 ### 4. Run the sample app
@@ -75,12 +76,10 @@ flutter run
 
 - `Room` - A Room represents Real time audio and video communication.
 
-  **`Note : Don't confuse with Room and Meeting keyword, both are same thing 😃`**
-
 - `Sessions` - A particular duration you spend in a given room is a referred as session, you can have multiple session of a particular roomId.
-- `Participant` - Participant represents someone who is attending the room's session, `local partcipant` represents self (You), for this self, other participants are `remote participants`.
-- `Stream` - Stream means video or audio media content that is either published by `local participant` or `remote participants`.
-- `Mode` - The host joins in `Mode.SEND_AND_RECV` and sends audio and video. A viewer joins in `Mode.SIGNALLING_ONLY` and watches the HLS livestream.
+- `Participant` - Participant represents someone who is attending the room's session, `VideoSDK.me` represents self (You), for this self, other participants are `remote participants`.
+- `Media` - A participant's `cameras` and `microphones`, one entry per device. `VideoView` shows a participant's camera.
+- `Grant` - The token's grant decides what you may do. A host can publish and toggle HLS. The audience watches the HLS livestream.
 
 <br/>
 
@@ -108,6 +107,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
     defaultConfig {
         minSdk = 24
@@ -115,6 +115,10 @@ android {
             abiFilters.add("arm64-v8a")
         }
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 ```
 
@@ -167,76 +171,41 @@ Token is used to create and validate a room using API and also initialise a room
 
 <br/>
 
-## [Initialize a Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/initialise-meeting)
+## Join a Room
 
-- You can initialize the room using `createRoom()` method. `createRoom()` will generate a new `Room` object and the initiated room will be returned.
-- On Android, the SDK does not ask for camera and microphone permission, so ask with `VideoSDK.requestPermissions()` before the host joins.
-- `join()` throws a `VideoSDKError` when it fails.
+`VideoSDK.me` is you. `join()` returns the `Room`, and throws a `VideoSDKException` when it fails. Ask with `VideoSDK.requestPermissions()` before the host turns on the camera and mic.
 
-```js
-Room room = VideoSDK.createRoom(
-  roomId: "abcd-efgh-ijkl",
-  token: "YOUR TOKEN",
-  participantName: "GUEST",
-  micEnabled: true,
-  camEnabled: true,
-  defaultCamera: FacingMode.FRONT,
-  mode: Mode.SEND_AND_RECV, // Mode.SIGNALLING_ONLY for a viewer
+```dart
+final room = await VideoSDK.me.join(
+  "abcd-efgh-ijkl",
+  "YOUR TOKEN",
+  options: const RoomOptions(autoSubscribe: true),
 );
 
 await VideoSDK.requestPermissions();
-try {
-  await room.join();
-} on VideoSDKError catch (error) {
-  log("Could not join the room: ${error.code} ${error.name}");
-}
+await VideoSDK.me.setCamera(true);
+await VideoSDK.me.setMic(true);
 ```
 
 <br/>
 
-## [Mute/Unmute Local Audio](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/handling-media/mute-unmute-mic)
+## Leave or End Room
 
-```js
-// unmute mic
-await room.unmuteMic();
-
-// mute mic
-await room.muteMic();
-```
-
-<br/>
-
-## [Enable/Disable Local Webcam](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/handling-media/on-off-camera)
-
-```js
-// enable webcam
-await room.enableCam();
-
-// disable webcam
-await room.disableCam();
-```
-
-These actions return a `Future` that throws a `VideoSDKError` when the action fails, so await them inside `try` / `catch`.
-
-<br/>
-
-## [Leave or End Room](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/setup-call/leave-end-meeting)
-
-```js
-// Only one participant will leave/exit the room; the rest of the participants will remain.
+```dart
+// Only you leave; the others remain.
 await room.leave();
 
-// The room will come to an end for each and every participant. So, use this function in accordance with your requirements.
+// Ends the room for everyone.
 await room.end();
 ```
 
 <br/>
 
-## [Start HLS with a Custom Template](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/hls/custom-template)
+## Start HLS with a Custom Template
 
-To use a custom template, the host calls the [Start HLS API](https://docs.videosdk.live/api-reference/realtime-communication/start-hlsStream) with the `templateUrl`, instead of the `startHLS()` method of the `Room` class. See `startHls()` in `lib/hls_speaker_view.dart`.
+To use a custom template, the host calls the [Start HLS API](https://docs.videosdk.live/api-reference/realtime-communication/start-hlsStream) with the `templateUrl`, instead of `startHls()` of the `Room` class. See `startHls()` in `lib/hls_speaker_view.dart`.
 
-```js
+```dart
 String templateUrl =
     'https://lab.videosdk.live/react-custom-template-demo?meetingId=${room.id}&token=$token';
 
@@ -256,94 +225,38 @@ await http.post(
 
 <br/>
 
-## [Stop HLS](https://docs.videosdk.live/flutter/guide/interactive-live-streaming/integrate-hls/stop-hls)
+## Stop HLS
 
-```js
-// stop hls
-await room.stopHLS();
+```dart
+await room.stopHls();
 ```
 
 <br/>
 
-## [Send Messages to the Template](https://docs.videosdk.live/flutter/guide/video-and-audio-calling-api-sdk/collaboration-in-meeting/pubsub)
+## Send Messages to the Template
 
-The host changes the livestream background and notifies the viewers by publishing on the topics the template listens to. See `lib/setting_dialog_widget.dart`.
+The host changes the livestream background and notifies the viewers by sending on the tags the template listens to. See `lib/setting_dialog_widget.dart`.
 
-```js
-try {
-  await room.pubSub.publish("CHANGE_BACKGROUND", "#1A1C22");
-  await room.pubSub.publish("VIEWER_MESSAGE", "Welcome to the livestream!");
-} on VideoSDKError catch (error) {
-  log("Could not publish: ${error.code} ${error.name}");
-}
+```dart
+await VideoSDK.me.send("#1A1C22", "CHANGE_BACKGROUND");
+await VideoSDK.me.send("Welcome to the livestream!", "VIEWER_MESSAGE");
 ```
 
 <br/>
 
-## [Listen for Room Events](https://docs.videosdk.live/flutter/api/sdk-reference/room-class/events)
+## HLS State
 
-By registering callback handlers, VideoSDK sends callbacks to the client app whenever there is a change or update in the room after a user joins.
+`room.hls` is a field: read `.value`, or watch it with a `VideoSDKBuilder`. A viewer plays `urls.playbackUrl` once the state is `ServiceLive` and `playable`.
 
-```js
-room.on(Events.roomJoined, () {
-  // This event will be emitted when a localParticipant(you) successfully joined the room.
-});
-
-room.on(Events.roomLeft, () {
-  // This event will be emitted when a localParticipant(you) left the room.
-});
-
-room.on(Events.participantJoined, (Participant participant) {
-  // This event will be emitted when a new participant joined the room.
-  // [participant]: new participant who joined the room
-});
-
-room.on(Events.participantLeft, (Participant participant, LeaveReason reason) {
-  // This event will be emitted when a joined participant left the room.
-  // [participant]: participant who left the room
-});
-
-room.on(Events.error, (VideoSDKError error) {
-  // This event will be emitted when the room reports an error.
-});
-```
-
-<br/>
-
-## [Listen for Stream Events](https://docs.videosdk.live/flutter/api/sdk-reference/room-class/events)
-
-The room delivers stream events for every participant. `stream.participantId` says whose stream it is.
-
-```js
-room.on(Events.streamEnabled, (RTCStream stream) {
-  // This event will be triggered whenever a participant's video, audio or screen share stream is enabled.
-});
-
-room.on(Events.streamDisabled, (RTCStream stream) {
-  // This event will be triggered whenever a participant's video, audio or screen share stream is disabled.
-});
-```
-
-<br/>
-
-## [Event associated with HLS](https://docs.videosdk.live/flutter/api/sdk-reference/room-class/events)
-
-- `hlsStateChanged` - Whenever room HLS state changes, then `hlsStateChanged` event will trigger.
-
-- You can get the `playbackHlsUrl` of the HLS to play it on the Viewer side when the state changes to `HLS_PLAYABLE`
-
-```js
-room.on(Events.hlsStateChanged, (String state, HLSUrl? hlsUrl) {
-  //State can be :: HLS_STARTING
-  //State can be :: HLS_STARTED
-  //State can be :: HLS_PLAYABLE
-  //State can be :: HLS_STOPPING
-  //State can be :: HLS_STOPPED
-  log("Room HLS state : $state");
-  if (state == "HLS_PLAYABLE") {
-    log("PLAYBACKHLS URL -- ${hlsUrl?.playbackHlsUrl}");
-  }
-});
+```dart
+VideoSDKBuilder<ServiceState?>(
+  room.hls,
+  (context, hls) => switch (hls) {
+    ServiceLive(:final urls?, playable: true) => LivestreamPlayer(
+        playbackHlsUrl: urls.playbackUrl),
+    _ => const Text("Host has not started the HLS"),
+  },
+)
 ```
 
 <br/>

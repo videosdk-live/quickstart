@@ -4,48 +4,21 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import live.videosdk.rtc.android.MediaType
-import live.videosdk.rtc.android.Participant
-import live.videosdk.rtc.android.RTCStream
-import live.videosdk.rtc.android.Room
-import live.videosdk.rtc.android.VideoView
-import live.videosdk.rtc.android.lib.LeaveReason
-import live.videosdk.rtc.android.listeners.ParticipantEventListener
-import live.videosdk.rtc.android.listeners.RoomEventListener
-import videosdk.org.webrtc.VideoTrack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import live.videosdk.client.Participant
+import live.videosdk.client.VideoSDKException
+import live.videosdk.client.VideoSDKVideoView
 
-class ParticipantAdapter(room: Room) :
-    RecyclerView.Adapter<ParticipantAdapter.PeerViewHolder>() {
-    private val participants: MutableList<Participant> = ArrayList()
-
-    init {
-        // adding Room Event listener to get the participant join/leave event in the meeting.
-        room.addEventListener(object : RoomEventListener() {
-            override fun onRoomJoined(switchRoomId: String?) {
-                // adding the local participant(You) to the list once the join completes
-                if (participants.none { it.isLocal }) {
-                    participants.add(0, room.localParticipant)
-                    notifyItemInserted(0)
-                }
-            }
-
-            override fun onParticipantJoined(participant: Participant) {
-                // add participant to the list
-                participants.add(participant)
-                notifyItemInserted(participants.size - 1)
-            }
-
-            override fun onParticipantLeft(participant: Participant, reason: LeaveReason) {
-                val pos = participants.indexOfFirst { it.id == participant.id }
-                // remove participant from the list
-                if (pos >= 0) {
-                    participants.removeAt(pos)
-                    notifyItemRemoved(pos)
-                }
-            }
-        })
-    }
+class ParticipantAdapter(private val scope: CoroutineScope) :
+    ListAdapter<Participant, ParticipantAdapter.PeerViewHolder>(ById) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PeerViewHolder {
         return PeerViewHolder(
@@ -54,46 +27,56 @@ class ParticipantAdapter(room: Room) :
     }
 
     override fun onBindViewHolder(holder: PeerViewHolder, position: Int) {
-        val participant = participants[position]
-        holder.tvName.text = participant.displayName
+        val participant = getItem(position)
+        if (holder.participantId == participant.id) return
+        holder.release()
+        holder.participantId = participant.id
 
-        // add Listener to the participant which will update start or stop the video stream of that participant.
-        // addEventListener also calls onStreamEnabled right away for the streams the participant already has.
-        participant.addEventListener(object : ParticipantEventListener() {
-            override fun onStreamEnabled(stream: RTCStream) {
-                if (stream.kind == MediaType.VIDEO) {
-                    holder.participantView.visibility = View.VISIBLE
-                    val videoTrack = stream.track as VideoTrack
-                    holder.participantView.addTrack(videoTrack)
+        // the tile follows the participant's name and camera
+        holder.job = scope.launch {
+            launch { participant.name.collect { holder.tvName.text = it } }
+            launch {
+                participant.cameras.collect { cameras ->
+                    holder.participantView.visibility =
+                        if (cameras.any { it.on }) View.VISIBLE else View.GONE
                 }
             }
-
-            override fun onStreamDisabled(stream: RTCStream) {
-                if (stream.kind == MediaType.VIDEO) {
-                    holder.participantView.removeTrack()
-                    holder.participantView.visibility = View.GONE
-                }
+            // attached once: the SDK shows the camera whenever it is on
+            try {
+                participant.attach(holder.participantView)
+                awaitCancellation()
+            } catch (e: VideoSDKException) {
+                // the participant left while attaching
+            } finally {
+                withContext(NonCancellable) { participant.detach(holder.participantView) }
             }
-        })
-    }
-
-    override fun getItemCount(): Int {
-        return participants.size
-    }
-
-    class PeerViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        // 'VideoView' to show Video Stream
-        var participantView: VideoView
-        var tvName: TextView
-
-        init {
-            tvName = view.findViewById(R.id.tvName)
-            participantView = view.findViewById(R.id.participantView)
         }
     }
 
     override fun onViewRecycled(holder: PeerViewHolder) {
-        holder.participantView.releaseSurfaceViewRenderer();
+        holder.release()
         super.onViewRecycled(holder)
+    }
+
+    class PeerViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        // 'VideoSDKVideoView' to show the video
+        val participantView: VideoSDKVideoView = view.findViewById(R.id.participantView)
+        val tvName: TextView = view.findViewById(R.id.tvName)
+        var participantId: String? = null
+        var job: Job? = null
+
+        // stops following the participant this tile was showing
+        fun release() {
+            job?.cancel()
+            job = null
+            participantId = null
+        }
+    }
+
+    // two entries are the same tile when they have the same participant id
+    private object ById : DiffUtil.ItemCallback<Participant>() {
+        override fun areItemsTheSame(oldItem: Participant, newItem: Participant) = oldItem.id == newItem.id
+
+        override fun areContentsTheSame(oldItem: Participant, newItem: Participant) = oldItem.id == newItem.id
     }
 }
